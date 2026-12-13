@@ -33,8 +33,11 @@ export function startTitleScenario({
 
   game.save();
   game.log(`Scenario "${scenario.name}" loaded.`, 'good');
-  game.start();
-  titleScreen.dismiss();
-  maybeShowWelcome();
+  // The old interval stopped during reset. Only start the new one when
+  // the player's view is ready, even on a cold WebGPU device.
+  Promise.resolve(titleScreen.dismiss()).then(() => {
+    game.start();
+    maybeShowWelcome();
+  });
   return true;
 }

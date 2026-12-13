@@ -60,3 +60,14 @@ export function staffMoodColor(mood) {
   if (mood === 'tired') return '#ddaa22';
   return '#44dd66';
 }
+
+// Shared by the research tree and project details. Larger output multipliers
+// are bonuses. Only reductions in inputs are savings.
+export function formatResearchEffect([key, value]) {
+  if (key === 'passiveFunding') return `+${fmtMoney(value)}/tick funding`;
+  const name = key === 'cryoEfficiencyMult' ? 'cryo demand'
+    : key.replace(/Mult$/, '').replace(/[A-Z]/g, c => ' ' + c.toLowerCase());
+  if (!key.endsWith('Mult')) return `+${value} ${name}`;
+  const change = Math.round((value - 1) * 100);
+  return `${change > 0 ? '+' : ''}${change}% ${name}`;
+}

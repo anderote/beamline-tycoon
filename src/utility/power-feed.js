@@ -5,7 +5,9 @@
 // hops (service HV -> transformer HV, then HV -> branch power) obey the same
 // fail-closed rule.
 
-import { getUtilityPortsV2 } from '../data/utility-ports-v2.js';
+// Feed gating only checks port presence. Do not allocate normalized
+// parameters for every port at every hop of the feeder tree.
+import { UTILITY_PORTS_V2_BY_ID } from '../data/utility-ports-v2.js';
 import {
   electricalDeviceState,
   electricalSourceAvailability,
@@ -125,7 +127,7 @@ export function hvFeedFactor(
   const def = getDefinition(type) || {};
   const available = electricalSourceAvailability(worldState, placeable, def);
   if (!(available > 0)) return 0;
-  if (!getUtilityPortsV2(type).hv_in) return available;
+  if (!UTILITY_PORTS_V2_BY_ID[type]?.hv_in) return available;
   const upstream = hvInputNetwork(worldState, placeableId);
   // A declared HV input with no network is unwired, not "probably powered".
   const upstreamQuality = upstream
@@ -161,7 +163,7 @@ export function powerFeedFactor(worldState, placeableId, getDefinition = () => n
   if (!worldState.utilityNetworks || typeof worldState.utilityNetworks.get !== 'function') return 1;
   const placeable = placeableForId(worldState, placeableId);
   const type = placeable?.type;
-  const ports = type && getUtilityPortsV2(type);
+  const ports = type && UTILITY_PORTS_V2_BY_ID[type];
   if (!ports || (!ports.pwr_in && !ports.hv_in)) return 1;
   const available = electricalSourceAvailability(
     worldState, placeable, getDefinition(type) || {},

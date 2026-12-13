@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { startTitleScenario } from '../src/ui/title-scenario-start.js';
 
 const order = [];
+let release;
+const ready = new Promise(resolve => { release = resolve; });
 const scenario = { name: 'Test Campus', sandbox: false, rules: {}, generator: () => ({}) };
 const game = {
   devMode: false,
@@ -34,15 +36,17 @@ assert.equal(startTitleScenario({
   probeWindow: resettable('probe'),
   guidedSetup: resettable('guide'),
   utilityPlantGuide: resettable('plant-guide'),
-  titleScreen: { dismiss: () => order.push('dismiss') },
+  titleScreen: { dismiss: () => { order.push('dismiss'); return ready; } },
   maybeShowWelcome: () => order.push('welcome'),
 }), true);
 
 assert.deepEqual(order, [
   'suspend:true', 'reset', 'sandbox', 'rules', 'apply', 'mode', 'tabs',
   'palette', 'probe', 'guide', 'plant-guide', 'camera', 'route:game',
-  'refresh', 'save', 'log:Scenario "Test Campus" loaded.', 'start',
-  'dismiss', 'welcome',
+  'refresh', 'save', 'log:Scenario "Test Campus" loaded.', 'dismiss',
 ]);
+release();
+await ready;
+assert.deepEqual(order.slice(-2), ['start', 'welcome']);
 
 console.log('Title scenario start: all assertions passed');

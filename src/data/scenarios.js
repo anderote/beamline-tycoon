@@ -25,6 +25,7 @@ export const CUSTOM_SCENARIO_ID = '__custom__';
 export const CUSTOM_SCENARIO_INDEX_KEY = 'beamlineTycoon.customScenarioIndex';
 export const CUSTOM_SCENARIO_PREFIX = 'beamlineTycoon.customScenarios.';
 export const MINOR_LAB_SCENARIO_ID = 'minorLab';
+export const CHALLENGE_ID = 'minorLab:challenge';
 export const MINOR_LAB_BASELINE_VERSION = '2026-08-22-minorLab-19';
 // Exported for storage migration compatibility; New Game no longer reads it.
 export const DEFAULT_STARTING_SCENARIO_KEY = 'beamlineTycoon.defaultStartingScenario';
@@ -439,6 +440,14 @@ export function saveCustomScenario(payload, {
 // Resolve a scenario id (registry id or a browser-local reference) to a
 // { id, name, generator } shape usable by the boot path and picker.
 export function resolveScenario(id, storage = globalThis.localStorage) {
+  if (id === CHALLENGE_ID) {
+    const stock = SCENARIOS.find(s => s.id === MINOR_LAB_SCENARIO_ID);
+    return {
+      ...stock, id, name: 'Minor Lab · Challenge', difficulty: 'Hard',
+      editable: false, rules: { career: 'challenge' },
+      desc: 'Start with $1.5M. Early milestones pay 25% funding, except research projects. Operating costs stay the same.',
+    };
+  }
   const localId = customScenarioIdFromRef(id);
   if (localId != null || id === CUSTOM_SCENARIO_ID) {
     const custom = localId != null
@@ -465,8 +474,13 @@ export function listPlayableScenarios(storage = globalThis.localStorage) {
     .map(scenario => resolveScenario(customScenarioRef(scenario.id), storage))
     .filter(Boolean);
   const localIds = new Set(local.map(scenario => scenario.localId));
-  return [...local, ...SCENARIOS.filter(scenario =>
-    isNewGameBuiltInScenario(scenario) && !localIds.has(scenario.id))];
+  const choices = [...local];
+  for (const scenario of SCENARIOS) {
+    if (!isNewGameBuiltInScenario(scenario) || localIds.has(scenario.id)) continue;
+    choices.push(scenario);
+    if (scenario.id === MINOR_LAB_SCENARIO_ID) choices.push(resolveScenario(CHALLENGE_ID, storage));
+  }
+  return choices;
 }
 
 /** Stage a picker selection for the existing post-reload scenario boot path. */
@@ -487,8 +501,9 @@ export const SCENARIOS = [
   {
     id: MINOR_LAB_SCENARIO_ID,
     name: 'Minor Lab',
-    desc: 'A complete working laboratory campus authored in Scenario Admin. Edit it, then Save to replace this same Minor Lab starting situation.',
-    difficulty: 'Editable',
+    desc: 'Start with $5M and two built beamlines. Collect data and fund research to earn expansion grants.',
+    difficulty: 'Standard',
+    rules: { career: 'standard' },
     generator: generateMinorLab,
     setup: setupMinorLab,
     editable: true,

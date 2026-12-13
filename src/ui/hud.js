@@ -3,6 +3,7 @@ import { assetUrl } from '../assets/url.js';
 // Adds HUD update, palette rendering, beam button, and system stats to UIHost.prototype.
 
 import { isFacilityCategory } from '../renderer/Renderer.js';
+import { careerAction, startReadyBeams } from '../game/career.js';
 import { UIHost } from './UIHost.js';
 import { COMPONENTS } from '../data/components.js';
 import {
@@ -119,6 +120,17 @@ function rememberVariant(key, vi) {
   try { localStorage.setItem(VARIANT_MEMORY_KEY, JSON.stringify(mem)); } catch (e) {}
 }
 
+function careerLabel(step) {
+  switch (step.action) {
+    case 'start': return step.ids.length === 1 ? 'Start 1 ready beam' : `Start ${step.ids.length} ready beams`;
+    case 'operations': return `Control Room · ${step.reason}`;
+    case 'economy': return 'Check research funding';
+    case 'collect': return `Research · ${step.data}/${step.target} data`;
+    case 'choose': return `Choose research · ${step.count}/3 complete`;
+    case 'research': return `${step.name} · ${step.percent}%`;
+  }
+}
+
 // --- HUD updates ---
 
 UIHost.prototype._updateHUD = function() {
@@ -146,6 +158,17 @@ UIHost.prototype._updateHUD = function() {
   setEl('val-reputation', Math.floor(res.reputation));
   setEl('val-data', Math.floor(res.data));
   setEl('val-spares', Math.floor(res.spares));
+
+  const career = document.getElementById('career-action');
+  if (career) {
+    const step = careerAction(this.game);
+    career.hidden = !step;
+    if (step) {
+      const label = careerLabel(step);
+      setEl('career-action', label);
+      if (career.title !== label) career.title = label;
+    }
+  }
 
   // Facility overview (compact second top-bar row) — aggregated stats across
   // the facility.
@@ -3230,6 +3253,22 @@ UIHost.prototype._bindHUDEvents = function() {
       }
     });
   }
+
+  document.getElementById('career-action')?.addEventListener('click', () => {
+    const step = careerAction(this.game);
+    if (!step) return;
+    if (step.action === 'start') {
+      startReadyBeams(this.game);
+      this.requestHUDUpdate();
+    } else if (step.action === 'operations') {
+      document.getElementById('btn-control-room')?.click();
+    } else if (step.action === 'economy') {
+      document.getElementById('btn-economy')?.click();
+    } else {
+      if (document.getElementById('research-overlay')?.classList.contains('hidden')) resBtn?.click();
+      this._scrollToCategory(step.category);
+    }
+  });
 
   // Guide replaces the parallel Goals checklist. It reopens the
   // contextual assistant for the selected (or only) beamline.

@@ -77,5 +77,9 @@ export default defineConfig({
   plugins: [musicManifestPlugin(), diagSinkPlugin(), versionedAssetsPlugin()],
   build: {
     outDir: 'dist',
+    // Three's DynamicLightsNode uses constructor.name for both grouping
+    // and refreshing light buffers. Mangling silently expands every pooled
+    // light into a standalone shader graph in the shipped build.
+    rolldownOptions: { output: { keepNames: true } },
   },
 });

@@ -34,9 +34,13 @@ export class PackedSpotLightDataNode extends Node {
 
   update({ camera }) {
     const count = Math.min(this._lights.length, this.maxCount);
-    this.countNode.value = count;
-    for (let i = 0; i < count; i++) {
-      const light = this._lights[i];
+    // Parked pool slots contribute zero. Compact live records so the
+    // fragment shader skips them without changing the pipeline layout.
+    let live = 0;
+    for (let slot = 0; slot < count; slot++) {
+      const light = this._lights[slot];
+      if (light.intensity === 0) continue;
+      const i = live++;
       const base = i * 4;
       const color = this._records[base];
       const position = this._records[base + 1];
@@ -55,6 +59,7 @@ export class PackedSpotLightDataNode extends Node {
       direction.set(_lightPosition.x, _lightPosition.y, _lightPosition.z, Math.cos(light.angle));
       cone.set(Math.cos(light.angle * (1 - light.penumbra)), 0, 0, 0);
     }
+    this.countNode.value = live;
   }
 
   setup(builder) {

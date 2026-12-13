@@ -213,6 +213,8 @@ const EMPTY_LOG = [];
 
 function normalizeScenarioRules(rules = {}) {
   return {
+    ...(rules?.career === 'standard' || rules?.career === 'challenge'
+      ? { career: rules.career } : {}),
     freeConstruction: rules?.freeConstruction === true,
     idealInfrastructure: rules?.idealInfrastructure === true,
     unlockAllComponents: rules?.unlockAllComponents === true,
@@ -656,6 +658,8 @@ export class Game {
     // income and data off — stayed frozen at its makeDefaultBeamState() values
     // for the rest of the session.
     this.on((event) => {
+      // Window edits change daylight without changing walkability.
+      if (event === 'windowsChanged') this._roomMoraleCache = null;
       if (event === 'utilityLinesChanged' || event === 'placeableChanged'
           || event === 'beamlineChanged') {
         this.solveRunner.markTopologyDirty();
@@ -5314,6 +5318,11 @@ export class Game {
         : q01(iq.powerQuality) * q01(iq.rfQuality) * q01(iq.coolingQuality) * q01(iq.cryoQuality);
       if (s.energyGain) eGain += s.energyGain * gainScale;
       if (s.dataRate) dRate += s.dataRate;
+      // The starter target reports collisions, not an explicit detector
+      // rate. Match the native minimum yield while the worker loads.
+      else if (el.type === 'target' && s.collisionRate > 0 && current > 0 && gainScale > 0) {
+        dRate += 0.1;
+      }
       if (!(current > 0) && s.beamCurrent) current = s.beamCurrent;
       if (s.beamQuality) bq += s.beamQuality;
       if (el.infraQuality) worstVacuum = Math.min(worstVacuum, q01(iq.vacuumQuality));
@@ -5730,12 +5739,14 @@ export class Game {
     // Decoration effects
     const decorationInstances = this.state.placeables.filter(p => p.kind === 'decoration');
     this.state.moraleMultiplier = computeMoraleMultiplier(decorationInstances);
-    const roomMorale = this.computeRoomMorale();
-    let totalFurnishingMorale = 0;
-    for (const [, morale] of roomMorale) {
-      totalFurnishingMorale += morale;
+    // Navigation already tracks wall, door and placeable changes, including
+    // replacements and undo/load. Reuse only the scalar, never a mutable map.
+    if (!this._roomMoraleCache || this._roomMoraleCache.revision !== this.state.navRevision) {
+      let total = 0;
+      for (const morale of this.computeRoomMorale().values()) total += morale;
+      this._roomMoraleCache = { revision: this.state.navRevision, total };
     }
-    this.state.furnishingMorale = totalFurnishingMorale;
+    this.state.furnishingMorale = this._roomMoraleCache.total;
     this.state.reputationTier = getReputationTier(decorationInstances.length);
 
     // === Economy === (tuning knobs live in economy.js ECON)

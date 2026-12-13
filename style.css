@@ -202,6 +202,22 @@ body {
 #beamlines-menu-wrapper,
 #menu-wrapper { flex-shrink: 0; }
 
+#career-action {
+  min-width: 0;
+  margin: 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #96f4cd;
+  background: #143430;
+  border-color: #347267;
+  padding: 8px 12px;
+  font-size: 9px;
+}
+#career-action[hidden] { display: none; }
+#career-action:hover { background: #20524a; }
+#career-action:not([hidden]) + #sim-controls { margin-left: 0; }
+
 #top-bar-primary #sim-controls {
   margin-left: auto;
 }
@@ -2946,9 +2962,10 @@ body.palette-expanded {
   line-height: 2;
 }
 
+.tt-popover-lab, .tt-popover-cost { line-height: 1.6; }
 .tt-popover-cost {
-  font-size: 8px;
-  color: #4488ff;
+  font-size: 9px;
+  color: #97bdff;
   margin-bottom: 10px;
 }
 

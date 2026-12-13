@@ -23,15 +23,32 @@ state vary. Draw, triangle, shadow, and detail/glow leakage budgets are the
 portable regression contract. The benchmark does not measure GPU time, browser
 FPS, post-processing, driver submission, or visual fidelity.
 
+## Running Minor Lab
+
+`npm run benchmark:minor-lab-ticks` starts the stock campus with both
+beamlines running. It discards 30 warm-up ticks and reports 300 timed ticks,
+including utilities, staffing and scheduled saves. Use several runs on the
+same host and compare mean and p95. This measures the synchronous simulation
+with fallback physics. It excludes rendering and Python worker latency.
+
+## Built WebGPU lighting
+
+Profile the built game as well as the development server. Three.js identifies
+light classes by constructor name when batching them into buffers. Minifying
+those names can expand every light into separate shader code and make the first
+draw take much longer. Keep constructor names in the build. Auto uses at most
+two local fixture shadows on WebGPU. Explicit presets can allocate more on
+reload. Unshadowed fixtures still illuminate the scene.
+
 ## Welcome-screen boot budget
 
 The title scene's CRT warp copies display-resolution pixels on the main thread.
 While application boot is pending it is capped at 12 fps, and after the player
 clicks into the loading state it freezes until the title menu is ready. Native
 WebGPU does not render the full facility continuously behind that opaque scene:
-startup builds the loaded world once, submits one ordinary prepared frame, and
-keeps camera motion on that compiled pipeline family rather than bulk-compiling
-a second direct-to-canvas family. Optional decoration textures hydrate after
+a fresh title skips the throwaway empty-map frame. A loaded save gets one
+prepared frame and keeps camera motion on that compiled pipeline family.
+The simulation waits for the selected world to become interactive. Optional decoration textures hydrate after
 the title gate and refresh only their owning scene section. Their bounded
 parallel loader prevents hosted latency from stretching dozens of tiny serial
 requests into first play. Rapier and its terrain collider remain unloaded until

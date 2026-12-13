@@ -3,6 +3,7 @@ import { RESEARCH } from '../src/data/research.js';
 import { OBJECTIVES } from '../src/data/objectives.js';
 import { startResearch, tickResearch } from '../src/game/research.js';
 import { checkObjectives } from '../src/game/objectives.js';
+import { formatResearchEffect } from '../src/ui/format.js';
 
 // Starting a second project must preserve the paid project's progress and cost.
 const state = {
@@ -35,4 +36,8 @@ progress.completedResearch.push(visible[0]);
 assert.equal(checkObjectives(progress, () => {}).length, 1);
 assert.equal(progress.resources.funding, objective.reward.funding);
 assert.equal(checkObjectives(progress, () => {}).length, 0);
+
+assert.equal(formatResearchEffect(['energyCostMult', 0.95]), '-5% energy cost');
+assert.equal(formatResearchEffect(['dataRateMult', 2]), '+100% data rate');
+assert.equal(formatResearchEffect(['beamStability', 0.1]), '+0.1 beam stability');
 console.log('Progression contracts passed');

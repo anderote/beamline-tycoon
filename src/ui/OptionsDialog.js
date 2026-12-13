@@ -154,7 +154,7 @@ export class OptionsDialog {
           <input type="checkbox" id="opt-glow" class="opt-check">
         </div>
         <div class="opt-row">
-          <label class="opt-label" for="opt-lighting-quality">Lighting quality</label>
+          <label class="opt-label" for="opt-lighting-quality">Lighting quality <small>(reload to resize shadow pool)</small></label>
           <select id="opt-lighting-quality" class="opt-select">
             <option value="auto">Auto</option>
             <option value="low">Low</option>

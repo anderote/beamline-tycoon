@@ -112,7 +112,7 @@ import {
 import { fixtureMountY, wallFixturePose } from './fixture-light-math.js';
 import {
   DYNAMIC_POINT_LIGHT_FLASH_RESERVE, MAX_DYNAMIC_POINT_LIGHTS,
-  MAX_FIXTURE_LIGHTS, MAX_FIXTURE_SHADOWS, fixtureShadowTopologyLimit,
+  MAX_FIXTURE_LIGHTS, fixtureShadowTopologyLimit,
   normalizeLightingQuality, resolveLightingQuality,
 } from './lighting-quality.js';
 import { ShadowScheduler } from './shadow-scheduler.js';
@@ -728,7 +728,7 @@ export class ThreeRenderer {
     // light-rig.js) so a frame-budget complaint is a one-line dial, not a
     // rewrite.
     const fixtureShadowSlots = this._rendererBackend.mode === 'modern'
-      ? MAX_FIXTURE_SHADOWS
+      ? this._lightingQuality.fixtureShadowCount
       : fixtureShadowTopologyLimit(this._rendererBackend.capabilities.maxTextures);
     this._lightRig = new LightRig(this.scene, {
       enabled: glowStored !== '0',
@@ -1015,6 +1015,7 @@ export class ThreeRenderer {
           if (this._updateBeamSummary) this._updateBeamSummary();
           break;
         case 'beamToggled':
+          this.ui?.requestHUDUpdate();
           if (data?.started === true) this._emitBeamlinePowerUpSparks(data.beamlineId);
           this._refreshBeam();
           this._inputHandler?.refreshSelectionPresentation?.();
@@ -1048,6 +1049,7 @@ export class ThreeRenderer {
           this._refreshUtilityPortIssueMarkers();
           break;
         case 'researchChanged':
+          this.ui?.requestHUDUpdate();
           if (this._renderTechTree) this._renderTechTree();
           break;
         case 'mapExpanded':

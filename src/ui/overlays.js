@@ -2,6 +2,7 @@
 // Adds component popup, tech tree, and context-window rendering to UIHost.prototype.
 
 import { _pxText } from '../renderer/Renderer.js';
+import { formatResearchEffect } from './format.js';
 import { UIHost } from './UIHost.js';
 import { COMPONENTS } from '../data/components.js';
 import { PLACEABLES } from '../data/placeables/index.js';
@@ -4641,7 +4642,7 @@ UIHost.prototype._renderTechTree = function() {
     // Type indicator (unlock vs boost)
     const typeEl = document.createElement('div');
     typeEl.className = 'tt-node-type';
-    if (r.unlocks) {
+    if (r.unlocks?.length) {
       typeEl.classList.add('unlock');
       const names = [];
       for (const c of r.unlocks) {
@@ -4652,10 +4653,7 @@ UIHost.prototype._renderTechTree = function() {
       }
     } else if (r.effect) {
       typeEl.classList.add('boost');
-      const effects = Object.entries(r.effect).map(([k, v]) => {
-        if (k.endsWith('Mult')) return `${Math.round((1 - v) * 100)}% ${k.replace('Mult', '')} saving`;
-        return `+${v} ${k}`;
-      });
+      const effects = Object.entries(r.effect).map(formatResearchEffect);
       typeEl.textContent = '\u2191 ' + effects.join(', ');
     }
     node.appendChild(typeEl);
@@ -4694,7 +4692,7 @@ UIHost.prototype._showResearchPopover = function(id, nodeEl) {
   const isActive = this.game.state.activeResearch === id;
 
   const costs = Object.entries(r.cost).map(([k, v]) => {
-    if (k === 'funding') return `$${v}`;
+    if (k === 'funding') return `$${v.toLocaleString('en-US')}`;
     if (k === 'reputation') return `${v} rep (threshold)`;
     return `${v} ${k}`;
   }).join(', ');
@@ -4705,10 +4703,7 @@ UIHost.prototype._showResearchPopover = function(id, nodeEl) {
     if (names.length) unlocksText = 'Unlocks: ' + names.join(', ');
   }
   if (r.effect) {
-    const effects = Object.entries(r.effect).map(([k, v]) => {
-      if (k.endsWith('Mult')) return `${Math.round((1 - v) * 100)}% ${k.replace('Mult', '')} saving`;
-      return `+${v} ${k}`;
-    });
+    const effects = Object.entries(r.effect).map(formatResearchEffect);
     unlocksText += (unlocksText ? '\n' : '') + 'Effect: ' + effects.join(', ');
   }
 

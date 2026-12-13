@@ -363,7 +363,10 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
   // allocation phase; it does not bulk-compile a second camera-motion pipeline
   // family during startup.
   renderer.refresh();
-  if (renderer.usesNativeWebGPU()) {
+  // On a fresh title there is no Continue world. Compiling the discarded
+  // blank map also races New Game when it replaces the scene during a draw.
+  const warmBootWorld = !titleScreen || hadSave;
+  if (warmBootWorld && renderer.usesNativeWebGPU()) {
     renderer.finishLodPreparations();
     renderer.renderPreparedWorldFrame();
   }
@@ -484,7 +487,7 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
         openOptions().catch(error => console.error('[options dialog]', error));
         break;
       case 'guide':
-        welcomeDialog.open();
+        welcomeDialog.open(game.state.scenarioRules?.career);
         break;
       case 'main-menu':
         // Save first so Continue picks up right here, then strip any demo,
@@ -523,29 +526,25 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
   // the player for minutes of idle time and overwrite the very save they had
   // not chosen to continue yet. onContinue resumes.
   const pausedBeforeTitle = game.state.paused;
-  if (titleScreen) game.state.paused = true;
-  game.start();
+  if (titleScreen) {
+    game.state.paused = true;
+    game.start();
+  }
 
-  // First-run welcome popup: only once the player is actually looking at
-  // the game. With no title screen (New Game reload / demo / scenario boot)
-  // that's right now; otherwise it's hooked into onContinue below. The other
-  // title-screen New Game choices reload with skipTitle set and
-  // land in the immediate branch on the next boot.
+  // Show the guide only after the final world is interactive.
   const maybeShowWelcome = () => {
-    if (!game.state.welcomeSeen) welcomeDialog.open();
+    if (!game.state.welcomeSeen) welcomeDialog.open(game.state.scenarioRules?.career);
   };
-  if (!titleScreen) maybeShowWelcome();
 
   if (titleScreen) {
     titleScreen.ready({
       hasSave: hadSave,
       onContinue: () => {
         titleSessionActive = false;
-        titleScreen.dismiss();
-        // Restore whatever pause state the loaded save had, not an
-        // unconditional resume.
-        if (!pausedBeforeTitle) game.resume();
-        maybeShowWelcome();
+        titleScreen.dismiss().then(() => {
+          if (!pausedBeforeTitle) game.resume();
+          maybeShowWelcome();
+        });
       },
       onNewGame: () => scenarioPicker.open(),
     });
@@ -566,7 +565,7 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
     // Texture hydration replaces decoration geometry. Warm that final form
     // while the title still owns input; a fast Continue waits on this same
     // promise instead of racing it on the first camera gesture.
-    .then(() => (renderer.usesNativeWebGPU()
+    .then(() => (warmBootWorld && renderer.usesNativeWebGPU()
       ? renderer.prepareInteractiveLod()
       : true));
 
@@ -735,6 +734,8 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
       renderer.finishLodPreparations();
     }
     renderer.setRenderingSuspended(false);
+    game.start();
+    maybeShowWelcome();
     deferredPhysicsStart.schedule();
   }
 

@@ -25,6 +25,8 @@ export function generateMinorLab() {
  * fresh Minor Lab still starts with both beamlines serviceable.
  */
 export function setupMinorLab(game) {
+  // Apply before hiring, so both modes pay the same scientist fee.
+  if (game.state.scenarioRules?.career === 'challenge') game.state.resources.funding = 1500000;
   const hotPipe = { waterCircuit: 'hot' };
   const coldWater = { waterCircuit: 'cold' };
   const hotWater = { waterCircuit: 'hot' };
@@ -61,6 +63,12 @@ export function setupMinorLab(game) {
     { id: 'in_97', role: 'source', side: 'front', index: 5 },
     { id: 'in_274', role: 'sink', side: 'left', index: 0 });
 
+  // The starter has two lines. Seed a qualified console operator so a
+  // low skill roll cannot strand both until the operator levels up.
+  const operator = game.state.staffMembers.find(m => m.profession === 'operator');
+  if (!operator) throw new Error('Minor Lab needs its starting operator');
+  operator.skills.operating = Math.max(4, operator.skills.operating);
+
   // A career starter needs usable research data as well as a running beam.
   // The authored campus already has workstations and a data backbone,
   // but its fresh-game roster contains only an operator. Seed the missing
@@ -68,6 +76,13 @@ export function setupMinorLab(game) {
   if (!game.state.staffMembers.some(member => member.profession === 'scientist')
       && !game.hireStaff('scientist')) {
     throw new Error('Minor Lab could not hire its starting scientist');
+  }
+
+  // A randomly generated specialist may otherwise be assigned to a lab
+  // without a Take Data station, leaving both working lines stuck at zero.
+  const scientist = game.state.staffMembers.find(m => m.profession === 'scientist');
+  if (!game.assignStaff(scientist.id, 'controlRoom')) {
+    throw new Error('Minor Lab could not staff the data console');
   }
 
   // The lower beamline's BPM is the only data sink not already on the rack bus.

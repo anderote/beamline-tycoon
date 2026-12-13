@@ -349,6 +349,14 @@ export function cryoNetworkSummary(state) {
   };
 }
 
+// Static catalogue only. Cache normalized port entries per equipment type,
+// never the population, demand, or supply of the active facility.
+const portEntries = new Map();
+function equipmentPorts(type) {
+  if (!portEntries.has(type)) portEntries.set(type, Object.entries(getUtilityPortsV2(type)));
+  return portEntries.get(type);
+}
+
 export function computeSystemStats(state) {
   // Same population computeTickUpkeep bills — see aggregates.js.
   const equip = poweredPlaceables(state);
@@ -389,7 +397,7 @@ export function computeSystemStats(state) {
       : name => name === portName;
     let total = 0;
     for (const e of equip) {
-      for (const [name, port] of Object.entries(getUtilityPortsV2(e.type) || {})) {
+      for (const [name, port] of equipmentPorts(e.type)) {
         const v = port?.params?.[param];
         if (matches(name) && typeof v === 'number') total += v;
       }
@@ -661,8 +669,7 @@ export function computeSystemStats(state) {
   // any real facility.)
   let powerCapacity = 0;
   for (const e of equip) {
-    const ports = getUtilityPortsV2(e.type) || {};
-    for (const spec of Object.values(ports)) {
+    for (const [, spec] of equipmentPorts(e.type)) {
       if (!spec || spec.utility !== 'hvCable' || spec.role !== 'source') continue;
       const cap = spec.params && spec.params.capacity;
       if (typeof cap === 'number') powerCapacity += cap;

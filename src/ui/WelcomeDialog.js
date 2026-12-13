@@ -37,7 +37,12 @@ export class WelcomeDialog {
     this.el = null;
   }
 
-  open() {
+  open(career) {
+    if (this.el && career !== this.career) {
+      this.el.remove();
+      this.el = null;
+    }
+    this.career = career;
     if (!this.el) this._build();
     this.el.classList.remove('hidden');
   }
@@ -71,6 +76,15 @@ export class WelcomeDialog {
         <button type="button" class="welcome-close" title="Close" aria-label="Close">×</button>
       </div>
       <div class="welcome-body">
+        ${this.career ? `
+        <div class="welcome-tagline">Minor Lab · ${this.career === 'challenge' ? 'Challenge' : 'Standard'}</div>
+        <div class="welcome-section-title">Your first expansion</div>
+        <ul class="welcome-goals">
+          <li>Start both beams from the <b>top bar</b>. Your operator and scientist are already on staff.</li>
+          <li>Watch the data counter. Try <b>4x</b> to speed up collection, or pause while you plan.</li>
+          <li>Open <b>Research</b> and choose RF Fundamentals or Basic Vacuum.</li>
+          <li>Earn expansion grants on your first and third projects. Keep your utilities running and the starter lines intact.</li>
+        </ul>` : `
         <div class="welcome-tagline">Your particle accelerator empire starts as an empty field. Here's the plan, Director:</div>
         <div class="welcome-section-title">Getting Started</div>
         <ul class="welcome-goals">
@@ -78,7 +92,7 @@ export class WelcomeDialog {
           <li>Lay laboratory flooring and assign lab space with <b>zones</b> (Facility mode).</li>
           <li>Purchase better equipment and <b>research upgrades</b> to improve your beamline's properties.</li>
           <li><b>Hire staff</b> to keep the whole thing running.</li>
-        </ul>
+        </ul>`}
         <div class="welcome-section-title">Build Modes <span class="welcome-subtle">— bottom bar, keys 1–6</span></div>
         <div class="welcome-modes">${modeRows}</div>
         <div class="welcome-section-title">Controls</div>
