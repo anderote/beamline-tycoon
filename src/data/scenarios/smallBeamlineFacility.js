@@ -126,7 +126,9 @@ export function setupSmallBeamlineFacility(game, { teaching = false } = {}) {
     type: 'source', col: -6, row: 0, dir: 3, free: true, silent: true,
     params: teaching ? { extractionVoltage: 250, cathodeTemperature: 600 } : undefined,
   });
-  const cup = game.beamline.placeJunction({ type: 'faradayCup', col: endCol, row: 0, dir: 3, free: true, silent: true });
+  // The cup is two subcells wide. Centre its bore on the four-subcell
+  // teaching corridor so its entry, utilities and occupied cells agree.
+  const cup = game.beamline.placeJunction({ type: 'faradayCup', col: endCol, row: 0, subRow: 1, dir: 3, free: true, silent: true });
   if (!src || !cup) { console.warn('[scenario] smallBeamlineFacility: junction placement failed'); return; }
 
   const pipe = game.beamline.drawPipe(

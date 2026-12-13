@@ -99,7 +99,7 @@ import { getStorage, isQuotaError } from './storageQuota.js';
 import { scheduleBrowserIdle } from './idle-work.js';
 import { tickDataSystems } from './data-systems.js';
 import { placeableMutationEvent } from './placeable-events.js';
-import { normalizePlaceableInstances } from './placeable-state.js';
+import { alignTeachingCup, normalizePlaceableInstances } from './placeable-state.js';
 
 // Floor replacement normally changes only the surface beneath a placed item.
 // Concrete is the one deliberate exception: preparing a foundation clears
@@ -7072,6 +7072,7 @@ export class Game {
     // Complete it before rebuilding any render, collision, nav, or station
     // views. This also repairs already-saved custom Minor Lab scenarios.
     normalizePlaceableInstances(this.state.placeables);
+    if (!opts.preserveSim) alignTeachingCup(this.state);
 
     // Tap-mounted equipment stores its presentation pose so committed meshes
     // and placement ghosts agree, but the host's authored connector remains

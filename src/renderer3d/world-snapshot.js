@@ -649,13 +649,22 @@ function decorationSnapshotEntry(game, d) {
   };
 }
 
-function buildBeamPaths(game) {
+// Only prime the single teaching line. Active path snapshots must continue
+// to describe exactly what is running, even while the operator is arriving.
+export function universityStandbyPaths(game) {
+  if (game.state.scenarioRules?.career !== 'university') return [];
+  const lines = game.registry.getAll();
+  if (lines.length !== 1 || lines[0].status === 'running') return [];
+  return buildBeamPaths(game, true);
+}
+
+function buildBeamPaths(game, includeStopped = false) {
   if (game.activeLevel !== 0) return [];
   const editingId = game.editingBeamlineId;
   const beamPaths = [];
 
   for (const entry of game.registry.getAll()) {
-    if (entry.status !== 'running') continue;
+    if (!includeStopped && entry.status !== 'running') continue;
     // flattenPath is the graph's authoritative source-to-endpoint order.
     // Reading the raw placeables array here made the old glow cut diagonally
     // across turns whenever placement order differed from beam order.

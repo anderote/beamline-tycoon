@@ -165,3 +165,13 @@ test('sun shadow coverage follows the ground footprint in bounded steps', () => 
   assert.equal(sunShadowExtent(close, 0), 60);
   assert.equal(sunShadowExtent({ right: 70, top: 40 }, Math.PI / 4), 60);
 });
+
+test('Auto avoids fixture shadow compilation on both backends', () => {
+  for (const backend of ['webgl2', 'webgpu']) {
+    const auto = resolveLightingQuality('auto', { backend, hardwareConcurrency: 8, deviceMemory: 8 });
+    assert.equal(auto.fixtureShadowCount, 0);
+    assert.ok(auto.fixtureLightCount > 0 && auto.sunShadowHz > 0);
+  }
+  assert.equal(resolveLightingQuality('medium').fixtureShadowCount, 1);
+  assert.equal(resolveLightingQuality('high').fixtureShadowCount, 2);
+});

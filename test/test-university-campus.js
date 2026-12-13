@@ -1,3 +1,5 @@
+import { portWorldPosition } from '../src/beamline/junctions.js';
+import { alignTeachingCup } from '../src/game/placeable-state.js';
 import assert from 'node:assert/strict';
 import '../scripts/balance-env.mjs';
 import { Game, DAY_LENGTH_TICKS } from '../src/game/Game.js';
@@ -70,3 +72,31 @@ loaded.tick();
 assert.equal(loaded.state.timeOfDay, (DAY_LENGTH_TICKS * 9 / 24 + 2) / DAY_LENGTH_TICKS);
 assert.equal(loaded.state.windows.length, s.windows.length);
 assert.equal(loaded.state.placeables.length, s.placeables.length);
+
+// Both the entrance and the emitted beam must share the same axis. Test
+// the actual subcell footprint so a mesh offset cannot hide a bad placement.
+function checkCup(state) {
+  const pipe = state.beamPipes[0];
+  const cup = state.placeables.find(p => p.id === pipe.end.junctionId);
+  const port = portWorldPosition(cup, pipe.end.portName);
+  assert.equal(port.z, pipe.path.at(-1).row * 2 + 1);
+  assert.equal(cup.cells.length, 8);
+  assert.deepEqual([...new Set(cup.cells.map(c => c.subRow))], [1, 2]);
+  for (const c of cup.cells) {
+    assert.equal(state.subgridOccupied[[c.col, c.row, c.subCol, c.subRow].join()].id, cup.id);
+  }
+}
+checkCup(s);
+checkCup(loaded.state);
+const oldSave = JSON.parse(game.serialize());
+const oldCup = oldSave.state.placeables.find(p => p.type === 'faradayCup');
+oldCup.subRow = 0;
+oldCup.cells = PLACEABLES.faradayCup.footprintCells(0, 0, 0, 0, 3);
+localStorage.setItem('beamlineTycoon', JSON.stringify(oldSave));
+const repaired = new Game(new BeamlineRegistry());
+assert(repaired.load());
+checkCup(repaired.state);
+assert.equal(repaired.state.subgridOccupied['0,0,0,0'], undefined);
+oldSave.state.placeables.push({ type: 'desk', cells: [{ col: 0, row: 0, subCol: 0, subRow: 2 }] });
+alignTeachingCup(oldSave.state);
+assert.equal(oldCup.subRow, 0, 'an occupied destination blocks save repair');

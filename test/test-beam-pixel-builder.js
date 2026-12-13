@@ -161,3 +161,54 @@ test('cyclotron pane independently tunes live spiral particles', () => {
   resetParticleEffectProfile('cyclotron');
   resetParticleEffectProfile('sourceFlow');
 });
+
+test('standby, updated physics and restarts reuse the teaching beam buffers', async () => {
+  const builder = new BeamBuilder();
+  const scene = new Three.Scene();
+  const parent = new Three.Group();
+  scene.add(parent);
+  const path = {
+    worldPoints: [{ col: -6, row: 0 }, { col: 0, row: 0 }],
+    color: 0xaa1144,
+    visualMode: 'continuous',
+    radiationEvents: [{ kind: 'impact', elementId: 'cup', u: 1, strength: 0.9 }],
+  };
+  let primed;
+  await builder.prepare([path], {
+    async compileAsync(group, camera, context) {
+      assert.equal(context, scene);
+      assert.equal(group.parent, null);
+      primed = [...group.children];
+    },
+  }, new Three.PerspectiveCamera(), scene);
+  assert.equal(parent.children.length, 0);
+  builder.build([path], parent);
+  assert.equal(primed.length, 4);
+  const pixels = parent.getObjectByName('beam-dc-pixel');
+  const buffer = pixels.instanceMatrix;
+  const first = buffer.array.slice();
+  builder.build([{ ...path, color: 0x139942, visualProfile: [
+    { u: 0, beta: 0.3, speed: 2, bunch: 0 }, { u: 1, beta: 0.8, speed: 3, bunch: 0 },
+  ] }], parent);
+  builder.update(0.1);
+  assert.ok(primed.every(mesh => mesh.parent === parent));
+  assert.equal(pixels.instanceMatrix, buffer);
+  assert.notDeepEqual(buffer.array, first);
+  const color = new Three.Color();
+  pixels.getColorAt(0, color);
+  assert.equal(color.getHex(), 0x139942);
+  builder.build([], parent);
+  assert.equal(parent.children.length, 0);
+  const stopped = buffer.version;
+  builder.update(0.1);
+  assert.equal(buffer.version, stopped);
+  builder.build([path], parent);
+  assert.ok(primed.every(mesh => mesh.parent === parent));
+  let disposed = 0;
+  for (const mesh of primed) mesh.addEventListener('dispose', () => disposed++);
+  builder.build([path, path, path], parent);
+  assert.equal(parent.getObjectByName('beam-dc-pixel').count, pixels.count * 3);
+  assert.equal(disposed, 4);
+  builder.dispose();
+  assert.equal(parent.children.length, 0);
+});

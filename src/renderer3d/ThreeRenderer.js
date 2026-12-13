@@ -48,7 +48,7 @@ import { UtilityLineBuilderV2 } from './utility-line-builder-v2.js';
 import { utilityDetailForZoom } from './utility-lod.js';
 import { tickFlow } from './utility-flow.js';
 import { utilityLineVisualSignature } from './utility-visual-signature.js';
-import { buildWorldSnapshot, updateWorldSnapshot } from './world-snapshot.js';
+import { buildWorldSnapshot, updateWorldSnapshot, universityStandbyPaths } from './world-snapshot.js';
 import { LowerStoreyPresentation } from './lower-storey-presentation.js';
 import {
   createFloorWallModes,
@@ -5117,6 +5117,10 @@ export class ThreeRenderer {
       this._glowPipeline.render({ skipPostProcessing: cameraMoving });
       this._framePacer?.frameSubmitted();
       this._trackLodTransitionSubmission(lodTransitionStep);
+      if (this._primeTeachingBeam) {
+        this._primeTeachingBeam = false;
+        this.beamBuilder.prepare(universityStandbyPaths(this.game), this.renderer, this.camera, this.scene);
+      }
     }
     if (this._viewCube) this._viewCube.update();
     } catch (e) { console.error('[ThreeRenderer] animate error:', e); }
@@ -5672,6 +5676,7 @@ export class ThreeRenderer {
     this._pendingTerrainDetailAppend = null;
     const snapshot = buildWorldSnapshot(this.game);
     this.applySnapshot(snapshot);
+    this._primeTeachingBeam = !snapshot.beamPaths?.length;
     this._lodPresentationRevision++;
     if (this.staffPawns) this.staffPawns.sync();
     this.landPurchaseMarkers?.sync();
@@ -6771,6 +6776,7 @@ export class ThreeRenderer {
     for (const child of this.portFittingGroup?.children || []) {
       if (child.userData.ports) child.geometry.dispose();
     }
+    this.beamBuilder.dispose();
     this._placementFeedback?.dispose();
     this._placementFeedback = null;
     this._physicsPresentation.dispose();

@@ -55,6 +55,9 @@ export function fixtureShadowTopologyLimit(maxTextureUnits) {
   return Math.max(0, Math.min(MAX_FIXTURE_SHADOWS, Math.floor(available / FIXTURE_TEXTURE_UNITS)));
 }
 
+// Each shadow-casting fixture adds a separate branch to every lit shader.
+// Keep the full twelve-slot graph opt-in on Ultra. Unshadowed fixtures
+// continue to light the same surfaces via the packed light buffer.
 const PRESETS = {
   low: {
     fixtureLightCount: 16,
@@ -73,7 +76,7 @@ const PRESETS = {
   },
   medium: {
     fixtureLightCount: 32,
-    fixtureShadowCount: 6,
+    fixtureShadowCount: 1,
     fixtureShadowMapSize: 512,
     fixtureShadowHz: 10,
     fixtureShadowUpdatesPerFrame: 1,
@@ -88,7 +91,7 @@ const PRESETS = {
   },
   high: {
     fixtureLightCount: 48,
-    fixtureShadowCount: 12,
+    fixtureShadowCount: 2,
     fixtureShadowMapSize: 768,
     fixtureShadowHz: 15,
     fixtureShadowUpdatesPerFrame: 1,
@@ -150,15 +153,14 @@ export function resolveLightingQuality(value, capabilities = {}) {
   const resolvedName = requested === 'auto' ? autoLightingQuality(capabilities) : requested;
   const preset = LIGHTING_QUALITY_PRESETS[resolvedName];
   // Auto keeps the same lit scene during and after camera movement.
-  // Use packed fixture lights without per-fixture shadow shaders on WebGPU.
+  // Use packed fixture lights without per-fixture shadow shaders on both rendering backends.
   // Sun shadows, emissive surfaces and the fixture light budget stay intact.
   const automatic = requested === 'auto';
   return Object.freeze({
     ...preset,
     requested,
     screenEffects: !automatic,
-    fixtureShadowCount: automatic && capabilities.backend === 'webgpu'
-      ? 0 : preset.fixtureShadowCount,
+    fixtureShadowCount: automatic ? 0 : preset.fixtureShadowCount,
   });
 }
 

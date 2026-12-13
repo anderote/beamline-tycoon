@@ -39,12 +39,40 @@ function segmentMatrix(a, b) {
   return new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(length, 1, 1));
 }
 
-function makeInstancedMesh(name, geometry, material, entries, dynamic = false) {
-  const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
-  mesh.name = name;
-  mesh.userData.batchedBeamEffect = true;
-  mesh.frustumCulled = false;
-  if (dynamic) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+function releaseMesh(mesh) {
+  mesh.parent?.remove(mesh);
+  mesh.dispose();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+}
+
+// An instance buffer is part of Three's shader bindings. Preserve each
+// batch across physics updates, including the first full worker result.
+function writeBatch(previous, style, bucket, entries, dynamic) {
+  const name = `beam-${bucket.role}`;
+  const size = bucket.radius ? bucket.radius * 2 : bucket.size;
+  const key = [style, size, !!bucket.elongated, bucket.opacity].join('|');
+  let mesh = previous.get(key);
+  if (mesh && mesh.instanceMatrix.count >= entries.length) {
+    previous.delete(key);
+  } else {
+    const geometry = dynamic
+      ? new THREE.BoxGeometry(bucket.elongated ? 1 : size, size, size)
+      : new THREE.CylinderGeometry(bucket.radius, bucket.radius, 1, 4).rotateZ(Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: bucket.opacity, depthWrite: false,
+      ...(dynamic ? { depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false } : {}),
+    });
+    // Leave room for the particle count to change with the measured flux.
+    const capacity = dynamic ? 2 ** Math.ceil(Math.log2(entries.length)) : entries.length;
+    mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = name;
+    mesh.userData.batchedBeamEffect = true;
+    mesh.userData.beamBatchKey = key;
+    mesh.frustumCulled = false;
+    if (dynamic) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  mesh.count = entries.length;
   for (let i = 0; i < entries.length; i++) {
     mesh.setMatrixAt(i, entries[i].matrix || new THREE.Matrix4());
     if (entries[i].color != null) mesh.setColorAt(i, new THREE.Color(entries[i].color));
@@ -85,9 +113,32 @@ export class BeamBuilder {
     this._cyclotronPathPoint = {};
   }
 
+  // Compile against the live lights after the first lab frame. This group
+  // is never attached to the world and no simulation status is changed.
+  async prepare(paths, renderer, camera, scene) {
+    if (!paths?.length || !renderer?.compileAsync) return;
+    const standby = new THREE.Group();
+    this.build(paths, standby);
+    this._packetRuns = [];
+    this._specialParticles = [];
+    try {
+      await renderer.compileAsync(standby, camera, scene);
+    } catch (error) {
+      console.warn('[renderer] Beam preparation deferred', error);
+    }
+  }
+
   build(beamPathData, parentGroup) {
-    this.dispose(parentGroup);
-    if (!beamPathData?.length) return;
+    this._packetRuns = [];
+    this._specialParticles = [];
+    if (!beamPathData?.length) {
+      // Keep just the most recent set for a restart. No stopped beam is
+      // attached to the scene or animated.
+      for (const mesh of this._meshes) mesh.parent?.remove(mesh);
+      return;
+    }
+    const previous = new Map(this._meshes.map(mesh => [mesh.userData.beamBatchKey, mesh]));
+    this._meshes = [];
 
     this._tuning = particleEffectProfile('beamline');
     this._targetTuning = particleEffectProfile('targetRadiation');
@@ -162,31 +213,15 @@ export class BeamBuilder {
       }
     }
 
-    for (const bucket of segmentBuckets.values()) {
+    for (const [style, bucket] of segmentBuckets) {
       if (!bucket.entries.length) continue;
-      const geometry = new THREE.CylinderGeometry(bucket.radius, bucket.radius, 1, 4);
-      geometry.rotateZ(Math.PI / 2);
-      const material = new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: bucket.opacity, depthWrite: false,
-      });
-      const mesh = makeInstancedMesh(`beam-${bucket.role}`, geometry, material, bucket.entries);
-      parentGroup.add(mesh);
+      const mesh = writeBatch(previous, style, bucket, bucket.entries, false);
+      if (mesh.parent !== parentGroup) parentGroup.add(mesh);
       this._meshes.push(mesh);
     }
 
-    for (const bucket of packetBuckets.values()) {
+    for (const [style, bucket] of packetBuckets) {
       if (!bucket.entries.length) continue;
-      const size = bucket.radius * 2;
-      const geometry = new THREE.BoxGeometry(size, size, size);
-      const material = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: bucket.opacity,
-        depthWrite: false,
-        depthTest: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-      });
       const entries = bucket.entries.map(({ run, packet, color }) => {
         const point = this._pointAt(run, packet.distance);
         const motion = this._motionAt(run, packet.distance);
@@ -195,7 +230,7 @@ export class BeamBuilder {
         );
         return { matrix, color };
       });
-      const mesh = makeInstancedMesh(`beam-${bucket.role}`, geometry, material, entries, true);
+      const mesh = writeBatch(previous, style, bucket, entries, true);
       mesh.layers.enable(BLOOM_LAYER);
       // Beam pixels are an intentional x-ray overlay: beamline hardware does
       // not hide the contents of its own vacuum aperture.
@@ -203,38 +238,25 @@ export class BeamBuilder {
       bucket.entries.forEach(({ packet }, index) => {
         packet.instances[bucket.role] = { mesh, index, xScale: bucket.xScale };
       });
-      parentGroup.add(mesh);
+      if (mesh.parent !== parentGroup) parentGroup.add(mesh);
       this._meshes.push(mesh);
     }
 
-    for (const bucket of specialBuckets.values()) {
+    for (const [style, bucket] of specialBuckets) {
       if (!bucket.entries.length) continue;
-      const geometry = new THREE.BoxGeometry(
-        bucket.elongated ? 1 : bucket.size,
-        bucket.size,
-        bucket.size,
-      );
-      const material = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: bucket.opacity,
-        depthWrite: false,
-        depthTest: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-      });
       const entries = bucket.entries.map(({ particle, color }) => ({
         matrix: this._specialMatrix(particle, new THREE.Matrix4()), color,
       }));
-      const mesh = makeInstancedMesh(`beam-${bucket.role}`, geometry, material, entries, true);
+      const mesh = writeBatch(previous, style, bucket, entries, true);
       mesh.layers.enable(BLOOM_LAYER);
       mesh.renderOrder = 41;
       bucket.entries.forEach(({ particle }, index) => {
         particle.instance = { mesh, index };
       });
-      parentGroup.add(mesh);
+      if (mesh.parent !== parentGroup) parentGroup.add(mesh);
       this._meshes.push(mesh);
     }
+    for (const mesh of previous.values()) releaseMesh(mesh);
     this.setDetailLevel(this._showDetail);
   }
 
@@ -552,13 +574,8 @@ export class BeamBuilder {
     return matrix.compose(this._motionPosition, this._motionRotation, this._motionScale);
   }
 
-  dispose(parentGroup) {
-    for (const mesh of this._meshes) {
-      parentGroup?.remove(mesh);
-      mesh.dispose?.();
-      mesh.geometry?.dispose?.();
-      mesh.material?.dispose?.();
-    }
+  dispose() {
+    for (const mesh of this._meshes) releaseMesh(mesh);
     this._meshes = [];
     this._packetRuns = [];
     this._specialParticles = [];
