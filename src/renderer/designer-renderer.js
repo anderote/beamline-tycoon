@@ -51,6 +51,22 @@ function _driftPixelWidth(componentType, subL) {
 
 BeamlineDesigner.prototype._renderAll = function() {
   if (!this.isOpen) return;
+  const undo = document.getElementById('dsgn-undo');
+  if (undo) undo.disabled = !this._undoStack?.length;
+  const adjustable = this.draftNodes.some(n => designerOptimizableParams(n).length);
+  for (const id of ['dsgn-prev', 'dsgn-next']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = !adjustable;
+  }
+  const delta = document.getElementById('dsgn-delta');
+  if (delta) {
+    const live = this.mode === 'edit' && !this._baselinePending ? this.baselinePhysicsResult : null;
+    const draft = this.physicsPending ? null : this.draftPhysicsResult;
+    const reading = r => _fmtEnergyValue(r.beamEnergy) + ' / ' + (r.beamCurrent || 0).toPrecision(3) + ' mA';
+    const message = (live ? 'As built  ' + reading(live) + '   →   ' : '')
+      + (draft ? 'Draft  ' + reading(draft) : this.draftNodes.length ? 'Waiting for physics' : 'Choose a source');
+    if (delta.textContent !== message) delta.textContent = message;
+  }
   this._updateOptimizerLaunch();
   this._renderSchematic();
   this._renderTuning();
@@ -947,7 +963,13 @@ BeamlineDesigner.prototype._wireTuningSliders = function(node, paramDefs, contai
 
   const sliders = container.querySelectorAll('input[type="range"][data-param]');
   sliders.forEach(slider => {
+    // A full pointer drag can generate dozens of inputs. Save a single
+    // pre-gesture snapshot, including keyboard changes with no pointerdown.
+    let editing = false;
+    slider.addEventListener('change', () => { editing = false; });
     slider.addEventListener('input', () => {
+      if (!editing) this._pushUndo();
+      editing = true;
       const key = slider.dataset.param;
       const def = paramDefs[key];
       const val = parseFloat(slider.value);
@@ -966,6 +988,7 @@ BeamlineDesigner.prototype._wireTuningSliders = function(node, paramDefs, contai
       // Debounced recalc
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
+        if (!this.isOpen || !this.draftNodes.includes(node)) return;
         // Recompute derived values
         const computed = computeStats(node.type, node.params);
         if (computed) {
@@ -997,6 +1020,8 @@ BeamlineDesigner.prototype._wireTuningSliders = function(node, paramDefs, contai
     group.querySelectorAll('.param-toggle-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const val = Number(btn.dataset.toggleVal);
+        if (node.params[key] === val) return;
+        this._pushUndo();
         node.params[key] = val;
         // Update active state
         group.querySelectorAll('.param-toggle-btn').forEach(b => b.classList.remove('active'));
@@ -1446,6 +1471,19 @@ BeamlineDesigner.prototype._renderDesignerPalette = function(category) {
   const catDef = mode?.categories?.[category];
   if (!catDef) return;
 
+  const query = document.getElementById('dsgn-search')?.value?.trim().toLowerCase();
+  if (query) {
+    for (const tab of Object.keys(mode.categories)) {
+      for (const {key, comp} of this._visibleDesignerComps(tab)) {
+        const name = (comp.name + ' ' + key).toLowerCase();
+        if (query.split(/\s+/).every(word => name.includes(word))) {
+          palette.appendChild(this._createDesignerPaletteCard(key, comp));
+        }
+      }
+    }
+    if (!palette.children.length) palette.textContent = 'No available part matches this search.';
+    return;
+  }
   const catComps = this._visibleDesignerComps(category);
 
   const subsections = catDef.subsections;
@@ -1739,6 +1777,8 @@ BeamlineDesigner.prototype._setupDesignerTabs = function() {
   tabsContainer.innerHTML = '';
 
   const mode = MODES.beamline;
+  const search = document.getElementById('dsgn-search');
+  if (search) search.value = '';
   // A tab whose every component is filtered out — by research or by the
   // beamline type — would open onto an empty palette, which reads as a dead
   // click. Drop the tab instead of shipping the dead end.
@@ -1755,6 +1795,7 @@ BeamlineDesigner.prototype._setupDesignerTabs = function() {
       tabsContainer.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
       btn.classList.add('active');
       this.designerPaletteIndex = 0;
+      if (search) search.value = '';
       this._renderDesignerPalette(key);
       this._applyDesignerPaletteFocus();
     });

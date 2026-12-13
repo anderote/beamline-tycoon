@@ -10313,3 +10313,151 @@ body.palette-expanded {
   min-height: 60px !important;
   max-height: none !important;
 }
+
+/* Laboratory controls share the original build rail and menu typography. */
+#lab-views, #lab-line, #lab-kit, #lab-goal, #lab-shelf { display: none; }
+body[data-lab-view] #lab-views,
+body:is([data-lab-view="operate"], [data-lab-view="analyze"]) #lab-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+body[data-lab-view] #lab-views { flex-shrink: 0; padding-right: 10px; border-right: 1px solid #424465; }
+.mode-btn-lab, #lab-lines {
+  background: #1c1c37;
+  border: 1px solid #38395e;
+  color: #b7bfdf;
+  font: 9px var(--ui-font-display);
+  padding: 8px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  height: 31px;
+}
+.mode-btn-lab[aria-pressed="true"], .mode-btn-lab:hover {
+  background: #293856;
+  border-color: #6588bd;
+  color: var(--ui-blue);
+}
+#lab-lines { max-width: 165px; }
+#lab-line .hud-btn { min-height: 29px; white-space: nowrap; }
+#lab-line #lab-designer { color: #9fe2ed; border-color: #336176; }
+#lab-line #lab-toggle:enabled { color: #acf2aa; }
+#lab-line :disabled { opacity: .65; cursor: default; }
+#lab-signal, #lab-goal, #lab-kit {
+  font: 14px/1.45 monospace;
+  color: #a3e5dc;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lab-signal { padding-left: 9px; }
+body[data-lab-view="build"] #lab-kit { display: block; color: var(--ui-gold); line-height: 30px; }
+body[data-lab-view="build"] #lab-shelf:not([hidden]) { display: block; height: 30px; white-space: nowrap; }
+body:is([data-lab-view="operate"],[data-lab-view="analyze"]) { --hud-bottom-height: 88px; }
+body:is([data-lab-view="operate"],[data-lab-view="analyze"]) #bottom-hud:not(.designer-active) {
+  background: rgba(15,17,36,.97);
+}
+body:is([data-lab-view="operate"],[data-lab-view="analyze"]) #bottom-hud:not(.designer-active) :is(#mode-switcher,#hud-category-row,#component-palette) { display: none; }
+body:is([data-lab-view="operate"],[data-lab-view="analyze"]) #lab-goal {
+  display: block; padding: 3px 0; color: var(--ui-text);
+}
+body[data-lab-view] #bottom-hud.designer-active #lab-goal,
+body[data-lab-view]:not([data-lab-view="build"]) #effects-workshop-control,
+body[data-lab-view] #staff-bar { display: none; }
+body[data-lab-view] #beam-summary { margin-left: auto; }
+body[data-lab-view] #hud-top-row { overflow-x: auto; scrollbar-width: thin; }
+body[data-lab-view] #mode-switcher { flex-shrink: 0; }
+body[data-lab-view] #hud-top-row { min-height: 34px; }
+body[data-lab-view] #hud-controls { gap: 4px; }
+body[data-lab-view] #top-bar-info .res-box { min-width: 50px; }
+body[data-lab-view] #top-bar-info .hud-btn { padding-inline: 6px; }
+.welcome-body details summary { font-size: 10px; color: var(--ui-blue); cursor: pointer; padding: 10px 0; }
+@media (max-width: 1340px) {
+  body[data-lab-view] #beam-stats-panel { display: none; }
+  body[data-lab-view] #top-bar-info { gap: 6px; }
+  body[data-lab-view] #top-buttons { gap: 3px; }
+}
+@media (max-width: 1120px) {
+  body[data-lab-view] #beam-summary { display: none; }
+  body[data-lab-view] #top-bar-info:not(:has(.menu-dropdown:not(.hidden),.beamlines-dropdown:not(.hidden))) { overflow-x: auto; }
+  body[data-lab-view] #lab-line { flex-shrink: 0; }
+}
+/* The designer keeps the original pixel controls and full instrument set.
+   The parts shelf and the solver workspace can use the same vertical space. */
+#dsgn-workbench {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 10px;
+  background: #101426;
+  border-bottom: 1px solid #294454;
+}
+#dsgn-workbench .dsgn-btn { min-height: 27px; font-size: 9px; padding: 5px 9px; }
+#dsgn-workbench .dsgn-btn[aria-pressed="true"] {
+  color: #a9f6ef;
+  border-color: #4f9a9f;
+  background: #16343e;
+}
+#dsgn-workbench .dsgn-btn:disabled { opacity: .48; cursor: default; }
+.dsgn-gap { height: 20px; margin: 0 5px; border-left: 1px solid var(--ui-border); }
+#dsgn-delta { margin-left: auto; font: 13px/1.4 monospace; color: #99dedb; white-space: pre-wrap; }
+#bottom-hud.designer-active.designer-compact { display: none; }
+#designer-overlay:is([data-desk="tune"],[data-desk="plan"]) .dsgn-body { padding-bottom: 0; }
+#designer-overlay:is([data-desk="tune"],[data-desk="parts"]) .dsgn-optimizer-launch { display: none; }
+#designer-overlay .dsgn-body { min-height: 0; overflow-y: auto; }
+#designer-overlay .dsgn-header { flex-wrap: wrap; gap: 5px 10px; }
+#designer-overlay .dsgn-tuning-desc { font: 14px/1.45 var(--ui-font-body); color: #afb9d6; }
+#designer-overlay .dsgn-tuning-name { font-size: 11px; line-height: 1.6; }
+#designer-overlay .dsgn-plot-options { grid-template-columns: repeat(3,minmax(0,1fr)) 63px; }
+#designer-overlay .dsgn-plot-options--single { grid-template-columns: minmax(0,1fr) 63px; }
+#designer-overlay .dsgn-plot-options select {
+  font: 12px/1.4 var(--ui-font-body); letter-spacing: normal; text-transform: none; padding-inline: 3px;
+}
+#designer-overlay .dsgn-range-label { color: #a1a7c3; font-size: 8px; }
+#designer-overlay .dsgn-plot-range-bar { padding-block: 4px; gap: 5px; }
+#designer-overlay .dsgn-range-btn { font-size: 8px; }
+#designer-overlay .dsgn-plots-row { min-height: 168px; }
+#designer-overlay[data-desk="parts"] .dsgn-tuning-row { min-height: 115px; height: clamp(115px, 15vh, 165px); }
+#designer-overlay[data-desk="parts"] .dsgn-plots-row { min-height: 148px; }
+#designer-overlay .dsgn-section-title { color: #92acc8; font-size: 11px; }
+body[data-lab-view] #beam-stats-panel { flex-wrap: wrap; max-height: 29px; gap: 2px 10px; justify-content: flex-start; }
+body[data-lab-view] .bsp-row { flex-shrink: 0; height: 13px; }
+@media(max-height: 810px) {
+  #designer-overlay .dsgn-tuning-row { min-height: 126px; height: 126px; }
+  #designer-overlay[data-desk="parts"] .dsgn-tuning-row { min-height: 103px; height: 103px; }
+}
+
+#dsgn-search { display: none; }
+#bottom-hud.designer-active #dsgn-search {
+  display: block;
+  width: 180px;
+  border: 1px solid var(--ui-border);
+  border-radius: 3px;
+  background: var(--ui-bg-input);
+  color: var(--ui-text);
+  padding: 8px;
+  font: 10px var(--ui-font-display);
+}
+#bottom-hud.designer-active :is(#palette-expand-toggle,#palette-search,.dsgn-palette-hint) { display: none; }
+#bottom-hud.designer-active #hud-category-row { padding-right: 178px; }
+#bottom-hud.designer-active .dsgn-palette-actions:not(.hidden) {
+  top: 9px; right: 8px; left: auto; bottom: auto;
+  z-index: 3; padding: 0; gap: 5px; border: 0;
+}
+#bottom-hud.designer-active .dsgn-action-btn { height: 32px; font-size: 9px; }
+#designer-overlay .dsgn-schematic-row { min-height: 114px; }
+
+#lab-experiments { display: none; }
+body[data-lab-view="analyze"].lab-running-study { --hud-bottom-height: 126px; }
+body[data-lab-view="analyze"] #bottom-hud:not(.designer-active) #lab-experiments:not([hidden]) {
+  display: flex; align-items: center; gap: 10px; min-height: 33px;
+  color: var(--ui-gold); font: 13px monospace; white-space: nowrap; overflow-x: auto;
+}
+#lab-contract { color: #a9f6ef; border: 1px solid #336176; background: #15273a; font: 13px monospace; padding: 5px 8px; }
+body.lab-running-study #bottom-hud:not(.designer-active) #hud-controls { flex-basis: 100%; }
+#lab-start { flex-shrink: 0; }
+@media(max-height: 830px) {
+  #designer-overlay[data-desk="parts"] :is(.dsgn-tuning-row,.dsgn-tuning-toggle) { display: none; }
+}

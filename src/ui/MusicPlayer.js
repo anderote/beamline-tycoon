@@ -306,6 +306,8 @@ export class MusicPlayer {
         if (restoredIndex >= 0) this.currentIndex = restoredIndex;
       }
       if (saved.minimized) this._setMinimized(true);
+    } else {
+      this._setMinimized(true);
     }
 
     if (this.tracks.length === 0) {

@@ -62,3 +62,13 @@ the six FEL and six collider/frontier stocks; see
 separate from the passing transport regression gate. `--json` includes both
 verdicts and the relevant native physics quantities. Passing does not certify
 full facility operation or validate EUV average delivered power.
+
+## University playtest
+
+Run `npm run play:campus` to build and serve a local preview on a free port.
+Keep it running for the playtest since local saves belong to that port.
+Choose **New Game → University Laboratory**. Start the beam, collect the first
+sample and fund RF Fundamentals. Try the Student practical in Analyze.
+Open Designer, step to a tunable component, change a value, undo and compare
+the draft with the original. Check Parts search and Fit line at 1280×720.
+Stop the preview with Ctrl+C.

@@ -115,20 +115,24 @@ export function generateSmallBeamlineFacility() {
 // distribution buses where a whole run shares one utility (power, vacuum, RF)
 // and point-to-point stubs where a single component needs a single feed
 // (the quad's cooling, the BPM's fiber).
-export function setupSmallBeamlineFacility(game) {
+export function setupSmallBeamlineFacility(game, { teaching = false } = {}) {
   const funding0 = game.state.resources.funding;
 
   // Beam hall interior: rows -1..1, cols -7..8 (see generator above).
   // Beamline runs west→east along row 0; row -1 is the service row for
   // sources, row 1 the distribution row for buses.
-  const src = game.beamline.placeJunction({ type: 'source', col: -6, row: 0, dir: 3, free: true, silent: true });
-  const cup = game.beamline.placeJunction({ type: 'faradayCup', col: 6, row: 0, dir: 3, free: true, silent: true });
+  const endCol = teaching ? 0 : 6;
+  const src = game.beamline.placeJunction({
+    type: 'source', col: -6, row: 0, dir: 3, free: true, silent: true,
+    params: teaching ? { extractionVoltage: 250, cathodeTemperature: 600 } : undefined,
+  });
+  const cup = game.beamline.placeJunction({ type: 'faradayCup', col: endCol, row: 0, dir: 3, free: true, silent: true });
   if (!src || !cup) { console.warn('[scenario] smallBeamlineFacility: junction placement failed'); return; }
 
   const pipe = game.beamline.drawPipe(
     { junctionId: src, portName: 'exit' },
     { junctionId: cup, portName: 'entry' },
-    [{ col: -6, row: 0 }, { col: 6, row: 0 }],
+    [{ col: -6, row: 0 }, { col: endCol, row: 0 }],
   );
   // Snapped centres, west→east: buncher -4.79, cavities -2.75 / -0.95 / 0.85,
   // quad 2.89, BPM 4.69. Bus reaches below are checked against those.
@@ -139,10 +143,13 @@ export function setupSmallBeamlineFacility(game) {
       ['pillboxCavity', 0.25],
       ['pillboxCavity', 0.40],
       ['pillboxCavity', 0.55],
-      ['quadrupole',    0.72],
-      ['bpm',           0.88],
+      ['quadrupole',    teaching ? 0.78 : 0.72],
+      ['bpm',           teaching ? 0.91 : 0.88],
     ].map(([type, position]) =>
-      game.beamline.placeOnPipe(pipe, { type, position, mode: 'snap', free: true }));
+      game.beamline.placeOnPipe(pipe, {
+        type, position, mode: 'snap', free: true,
+        params: teaching && type === 'quadrupole' ? { gradient: 0.01, polarity: 0 } : undefined,
+      }));
   }
   // Only the two stub-wired components are named; the rest are bus-fed.
   const quad = placements[4];
@@ -169,7 +176,7 @@ export function setupSmallBeamlineFacility(game) {
   const ioc  = game.placePlaceable({ type: 'rackIoc', col: 3, row: -1, free: true, silent: true });
   const operatorConsole = game.state.placeables.find(p => p.type === 'operatorConsole')?.id;
   const monitorBank = game.state.placeables.find(p => p.type === 'monitorBank')?.id;
-  const captureRack = game.state.placeables.find(p => p.type === 'serverRack')?.id;
+  const captureRack = game.state.placeables.find(p => p.type === 'serverRack' || p.type === 'daqRack')?.id;
   // Vacuum: the six on-pipe chambers outgas ~4.2e-6 on top of the junctions'
   // 1.2e-6, and pressure is total outgassing over total pump speed — a 15 L/s
   // roughing pump alone lands at 3.6e-7 mbar, i.e. every component on the pipe
@@ -197,7 +204,16 @@ export function setupSmallBeamlineFacility(game) {
     free: true, silent: true,
   });
 
-  const wire = (util, from, to) => wireUtility(game, util, from, to);
+  if (teaching && ![pipe, ...placements, servicePoint, xfmr, mainPanel, roomPanel,
+    skid, ssa, ioc, operatorConsole, monitorBank, captureRack, pump, pwrBus,
+    vacW, vacE, wgBus, turbo, ssaFeedthrough].every(Boolean)) {
+    throw new Error('University Laboratory equipment placement failed');
+  }
+  const wire = (util, from, to) => {
+    const id = wireUtility(game, util, from, to);
+    if (teaching && !id) throw new Error('University Laboratory failed to connect ' + util);
+    return id;
+  };
 
   // The transformer is fed by the map-edge utility service. Its secondary
   // feeders are live only after this rated primary connection is present. The

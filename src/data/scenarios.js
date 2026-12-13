@@ -1,5 +1,5 @@
 // Scenario definitions and regression fixtures. New Game offers browser-local
-// Scenario Editor creations, the editable stock Minor Lab, and blank Sandbox;
+// Scenario Editor creations, University, both Minor Lab modes and Sandbox;
 // the older source-authored facilities remain headless fixtures for utility,
 // physics, and economy regression coverage.
 // Each scenario has metadata for the picker UI and a generator function
@@ -9,6 +9,7 @@
 // APIs so scripted layouts satisfy utility gating. test/test-scenarios.js
 // regression-checks that every scenario boots with zero hard infra blockers.
 
+import { generateUniversity, setupUniversity } from './scenarios/university.js';
 import { generateRealLab, setupRealLab } from './scenarios/realLab.js';
 import { generateSmallBeamlineFacility, setupSmallBeamlineFacility } from './scenarios/smallBeamlineFacility.js';
 import { generateMinorLab, setupMinorLab } from './scenarios/minorLab.js';
@@ -274,7 +275,7 @@ export function parseScenarioExport(text) {
 }
 
 function isNewGameBuiltInScenario(scenario) {
-  return scenario?.id === 'sandbox' || scenario?.id === 'minorLab';
+  return scenario?.id === 'university' || scenario?.id === 'sandbox' || scenario?.id === 'minorLab';
 }
 
 /** Stable picker/launch id for a browser-local scenario. */
@@ -498,6 +499,11 @@ export function stageScenarioSelection(id, storage = globalThis.localStorage) {
 }
 
 export const SCENARIOS = [
+  {
+    id: 'university', name: 'University Laboratory', difficulty: 'First career',
+    desc: 'Commission a teaching linac, earn research grants and grow a working campus. One beamline, two staff and $2.5M.',
+    generator: generateUniversity, setup: setupUniversity, rules: { career: 'university' },
+  },
   {
     id: MINOR_LAB_SCENARIO_ID,
     name: 'Minor Lab',

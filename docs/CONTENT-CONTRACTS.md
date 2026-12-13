@@ -502,9 +502,12 @@ the short authoring contract.
 - App startup migrates the retired single local-scenario slot into the current
   catalogue. The old payload remains the recovery source until both the new
   per-scenario payload and catalogue index have been written and verified.
-- **New Game** always opens the scenario picker. Its playable choices are the
-  local Scenario Editor-authored starter game and the `sandbox` registry entry;
-  source-authored regression fixtures do not appear. Sandbox is the explicit
+- **New Game** opens the scenario picker with University Laboratory, Minor Lab,
+  Challenge, Sandbox and local Scenario Editor creations. The University teaching
+  kit expands after one, three and six projects. This filters suggestions only.
+  Research requirements still apply in search, All equipment and the Designer.
+  University grants and experiments pay once per save. Regression fixtures
+  stay out of the picker. Sandbox is the explicit
   blank-map path; do not add a second implicit blank-game flow. Its rules make
   construction free, unlock every placeable, and supply ideal beamline power,
   vacuum, RF, cooling, data, staffing, and commissioning without authored

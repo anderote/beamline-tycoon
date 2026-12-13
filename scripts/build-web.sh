@@ -26,6 +26,7 @@ if [ -f public/music-web/tracks.json ]; then
 fi
 
 du -sh dist
+if [[ "${1:-}" == "--local" ]]; then exit 0; fi
 
 SITE="${DTW_PATH:-../deep-tech-week}"
 cat <<EOF

@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:web": "bash scripts/build-web.sh",
     "preview": "vite preview",
+    "play:campus": "bash scripts/build-web.sh --local && node scripts/play-campus.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:all": "node scripts/run-tests.mjs --all",
     "test:fast": "node scripts/run-tests.mjs --fast",

@@ -76,7 +76,14 @@ export class WelcomeDialog {
         <button type="button" class="welcome-close" title="Close" aria-label="Close">×</button>
       </div>
       <div class="welcome-body">
-        ${this.career ? `
+        ${this.career === 'university' ? `
+        <div class="welcome-tagline">University Laboratory · First shift</div>
+        <ul class="welcome-goals">
+          <li>Start the <b>teaching linac</b> from the top bar once your crew is ready.</li>
+          <li>Your first measurement earns <b>24 extra data</b>. Spend 25 on RF Fundamentals or Basic Vacuum.</li>
+          <li>Open <b>Designer</b> to tune a draft. The live line only changes when you build it on the map.</li>
+        </ul>
+        ` : this.career ? `
         <div class="welcome-tagline">Minor Lab · ${this.career === 'challenge' ? 'Challenge' : 'Standard'}</div>
         <div class="welcome-section-title">Your first expansion</div>
         <ul class="welcome-goals">
@@ -93,11 +100,13 @@ export class WelcomeDialog {
           <li>Purchase better equipment and <b>research upgrades</b> to improve your beamline's properties.</li>
           <li><b>Hire staff</b> to keep the whole thing running.</li>
         </ul>`}
+        ${this.career === 'university' ? '<details><summary>Controls and construction</summary>' : ''}
         <div class="welcome-section-title">Build Modes <span class="welcome-subtle">— bottom bar, keys 1–6</span></div>
         <div class="welcome-modes">${modeRows}</div>
         <div class="welcome-section-title">Controls</div>
         <div class="welcome-controls">${controlRows}</div>
         <div class="welcome-tip">Press <span class="welcome-kbd welcome-kbd-inline">\`</span> anytime for the full hotkey bar &nbsp;·&nbsp; reopen this guide via <b>Menu &gt; Guide</b></div>
+        ${this.career === 'university' ? '</details>' : ''}
       </div>
       <div class="welcome-footer">
         <button type="button" class="welcome-go">LET'S GO</button>

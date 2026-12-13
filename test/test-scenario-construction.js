@@ -65,7 +65,7 @@ assert.equal(listPlayableScenarios(storage).filter(scenario => scenario.local).l
   'every local scenario is included in the New Game catalogue');
 assert.deepEqual(
   listPlayableScenarios(storage).filter(scenario => !scenario.local).map(scenario => scenario.id),
-  ['minorLab', 'minorLab:challenge', 'sandbox'],
+  ['university', 'minorLab', 'minorLab:challenge', 'sandbox'],
   'New Game exposes Minor Lab as its editable starter, a challenge variant and Sandbox');
 assert.equal(resolveScenario('minorLab', storage)?.name, 'Minor Lab',
   'the stock Minor Lab is launchable from New Game');
@@ -100,7 +100,7 @@ saveCustomScenario({ id: 'minorLab', name: 'Minor Lab', data: baseData }, {
   storage: minorOverrideStorage,
 });
 assert.deepEqual(listPlayableScenarios(minorOverrideStorage).map(scenario => scenario.id),
-  [customScenarioRef('minorLab'), 'sandbox'],
+  [customScenarioRef('minorLab'), 'university', 'sandbox'],
   'saving an edited Minor Lab replaces the stock card instead of duplicating it');
 
 // Older Scenario Admin builds minted minorLab2/minorLab3/minorLab4 for the
@@ -142,7 +142,7 @@ assert.equal(duplicateMinorStorage.getItem(`${CUSTOM_SCENARIO_PREFIX}minorLabCop
 assert.equal(duplicateMinorStorage.getItem(`${CUSTOM_SCENARIO_PREFIX}minorLab`), null,
   'the former canonical override is retired after its save is baked in');
 assert.deepEqual(listPlayableScenarios(duplicateMinorStorage).map(scenario => scenario.id),
-  ['minorLab', 'minorLab:challenge', 'sandbox'],
+  ['university', 'minorLab', 'minorLab:challenge', 'sandbox'],
   'duplicate Minor Lab cards are removed in favor of the built-in baseline');
 
 const minorReplacementData = { ...baseData, floors: [{ type: 'labFloor', col: 12, row: 4 }] };
@@ -156,7 +156,7 @@ assert.equal(canonicalMinorSave.minorLabBaselineVersion, MINOR_LAB_BASELINE_VERS
 assert.deepEqual(loadCustomScenarioById('minorLab5', duplicateMinorStorage)?.data, minorReplacementData,
   'old suffixed Minor Lab references resolve to the canonical saved world');
 assert.deepEqual(listPlayableScenarios(duplicateMinorStorage).map(scenario => scenario.id),
-  [customScenarioRef('minorLab'), 'sandbox'],
+  [customScenarioRef('minorLab'), 'university', 'sandbox'],
   'a new versioned save becomes the one intentional Minor Lab override');
 
 const balanceRef = customScenarioRef('balanceLab');
@@ -251,7 +251,7 @@ assert.ok(legacyStorage.getItem(`${CUSTOM_SCENARIO_PREFIX}legacyLab`),
 assert.equal(resolveScenario(CUSTOM_SCENARIO_ID, legacyStorage)?.name, 'Legacy Lab',
   'old pending custom-scenario references still resolve after migration');
 assert.deepEqual(listPlayableScenarios(legacyStorage).map(scenario => scenario.name),
-  ['Legacy Lab', 'Minor Lab', 'Minor Lab · Challenge', 'Sandbox'],
+  ['Legacy Lab', 'University Laboratory', 'Minor Lab', 'Minor Lab · Challenge', 'Sandbox'],
   'a migrated starter, stock Minor Lab, and Sandbox are the New Game choices');
 
 // The old slot remains the recovery source until the new catalogue index is

@@ -55,3 +55,13 @@ assert(opening.checkpoints.at(-1).resources.data > 0);
 assert(opening.checkpoints.at(-1).economy.net > 0,
   'The working starter must cover its scientist and utilities');
 console.log('Native Minor Lab opening passed');
+
+const teaching = JSON.parse(execFileSync(process.execPath,
+  ['scripts/audit-progression.mjs', '--native', '--university', '--ticks=100'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8',
+    maxBuffer: 8 * 1024 * 1024,
+  }));
+assert(teaching.firstDataTick > 0 && teaching.firstDataTick <= 60);
+assert(teaching.objectives.includes('campusSample'));
+assert(teaching.checkpoints.at(-1).resources.data >= 25);
+assert(teaching.checkpoints.at(-1).beams[0].current >= 1);

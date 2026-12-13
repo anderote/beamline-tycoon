@@ -29,6 +29,10 @@ export function careerAction(game) {
   const target = next.cost.data || 0;
   if (s.resources.data < target) {
     const bottleneck = s.dataSystemSnapshot?.bottleneck;
+    if (s.scenarioRules.career === 'university' && !s.completedObjectives.includes('campusSample')
+        && (!bottleneck || bottleneck === 'Clear')) {
+      return { action: 'sample', percent: Math.min(99, Math.floor((s.totalDataCollected || 0) * 100)) };
+    }
     if (bottleneck && bottleneck !== 'Clear') return { action: 'operations', reason: bottleneck };
     return { action: 'collect', data: Math.floor(s.resources.data), target, category: next.category };
   }

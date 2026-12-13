@@ -35,7 +35,7 @@ const engine = native ? {
   },
 } : undefined;
 const game = new Game(new BeamlineRegistry(), { seed: 20260907, physicsEngine: engine });
-assert(launchScenario(game, SCENARIOS.find(s => s.id === 'minorLab')));
+assert(launchScenario(game, SCENARIOS.find(s => s.id === (process.argv.includes('--university') ? 'university' : 'minorLab'))));
 const initial = {
   resources: { ...game.state.resources }, staff: { ...game.state.staff },
   placeables: game.state.placeables.length, utilityLines: game.state.utilityLines.size,

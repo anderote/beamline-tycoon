@@ -1,3 +1,4 @@
+import { fitZoom, zoomAroundCursor, nextTunableIndex } from './designer-navigation.js';
 // src/ui/BeamlineDesigner.js — Beamline Designer View
 // Full-screen 2D view for inspecting and editing a beamline with live physics preview.
 
@@ -239,7 +240,61 @@ export class BeamlineDesigner {
     this._bindEvents();
   }
 
+  _setDesk(desk) {
+    const hud = document.getElementById('bottom-hud');
+    if (!hud) return;
+    this.overlay.dataset.desk = desk;
+    hud.classList.toggle('designer-compact', desk !== 'parts');
+    for (const button of document.querySelectorAll('[data-desk].dsgn-btn')) {
+      button.setAttribute('aria-pressed', String(button.dataset.desk === desk));
+    }
+    if (desk !== 'parts') {
+      this._hideDesignerPaletteHover?.();
+      this.focusRow = 0;
+      this.designerPaletteIndex = -1;
+    }
+    if (this.isOpen) requestAnimationFrame(() => { if (this.isOpen) this._renderAll(); });
+  }
+
+  _fitSchematic() {
+    const viewport = this._schematicZoom();
+    if (!viewport) return;
+    const span = this.draftNodes.reduce((sum, n) => sum + this._compPixelWidth(n.type, _nodeSubL(n)), 0);
+    this.viewZoom = fitZoom(viewport.W, span);
+    this.viewX = 0;
+    this._renderAll();
+  }
+
+  _stepTuning(direction) {
+    const i = nextTunableIndex(this.draftNodes, this.selectedIndex, direction, designerOptimizableParams);
+    if (i < 0) return;
+    this.selectedIndex = i;
+    this.focusRow = 0;
+    this._updateMarkerToComponentCenter();
+    const viewport = this._schematicZoom();
+    if (viewport && this._sToPixelOffset(this.totalLength, viewport.effZoom) > viewport.W - 39) {
+      this._centerViewOnMarker();
+    } else {
+      this.viewX = 0;
+    }
+    if (!this.tuningPanelExpanded) this._setTuningPanelExpanded(true);
+    this._renderAll();
+  }
+
   _bindButtons() {
+    const search = document.getElementById('dsgn-search');
+    search?.addEventListener('input', () => {
+      this.designerPaletteIndex = -1;
+      const category = document.querySelector('#category-tabs .cat-tab.active')?.dataset.category;
+      this._renderDesignerPalette(category);
+    });
+    for (const btn of document.querySelectorAll('[data-desk].dsgn-btn')) {
+      btn.addEventListener('click', () => this._setDesk(btn.dataset.desk));
+    }
+    document.getElementById('dsgn-fit')?.addEventListener('click', () => this._fitSchematic());
+    document.getElementById('dsgn-prev')?.addEventListener('click', () => this._stepTuning(-1));
+    document.getElementById('dsgn-next')?.addEventListener('click', () => this._stepTuning(1));
+    document.getElementById('dsgn-undo')?.addEventListener('click', () => this.undo());
     document.getElementById('dsgn-confirm').addEventListener('click', () => {
       // confirm() is async (it awaits the apply preview). Swallow the promise
       // here so a thrown apply surfaces as a log line rather than an unhandled
@@ -810,6 +865,12 @@ export class BeamlineDesigner {
       // Inert while typing in a designer field (legacy behavior: Esc did
       // nothing there). Consume so the game's fallback sweep doesn't run
       // underneath the open designer.
+      if (e.target.id === 'dsgn-search') {
+        e.target.value = '';
+        e.target.dispatchEvent(new Event('input'));
+        e.target.blur();
+        return true;
+      }
       const tag = e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
       if (this.focusRow > 0) {
@@ -885,11 +946,14 @@ export class BeamlineDesigner {
     const paletteActions = document.getElementById('dsgn-palette-actions');
     if (paletteActions) paletteActions.classList.remove('hidden');
 
+    this._lastTuningKey = null;
+    this._setDesk(this.mode === 'edit' && this.draftNodes.length ? 'tune' : 'parts');
     this._setupDesignerTabs();
     this._updateDesignerHeader();
     this._updateDraftBar();
     this._renderAll();
 
+    if (this.viewZoom === 0.7 && this.viewX === 0) this._fitSchematic();
     window.location.hash = `designer?src=${sourceId}`;
   }
 
@@ -1155,6 +1219,7 @@ export class BeamlineDesigner {
     // the standalone library must retain the beamline draft first.
     if (this.isOpen) this._saveActiveWorkspaceDraft();
     this.mode = 'design';
+    this._undoStack = [];
     this.beamlineId = null;
     this.isOpen = true;
     this._pushEsc();
@@ -1245,6 +1310,8 @@ export class BeamlineDesigner {
     const paletteActions = document.getElementById('dsgn-palette-actions');
     if (paletteActions) paletteActions.classList.remove('hidden');
 
+    this._lastTuningKey = null;
+    this._setDesk(this.mode === 'edit' && this.draftNodes.length ? 'tune' : 'parts');
     this._setupDesignerTabs();
     this._updateDesignerHeader();
     this._updateDraftBar();
@@ -1718,6 +1785,7 @@ export class BeamlineDesigner {
     if (bottomHud) {
       bottomHud.style.zIndex = '';
       bottomHud.classList.remove('designer-active');
+      bottomHud.classList.remove('designer-compact');
     }
     const paletteActions = document.getElementById('dsgn-palette-actions');
     if (paletteActions) paletteActions.classList.add('hidden');
@@ -2349,6 +2417,7 @@ export class BeamlineDesigner {
   }
 
   focusRowDown() {
+    if (this.focusRow === 0 && this.overlay?.dataset?.desk !== 'parts') this._setDesk('parts');
     if (this.focusRow < 2) {
       this.focusRow++;
       this._stopMarkerMove();
@@ -2509,16 +2578,19 @@ export class BeamlineDesigner {
   }
 
   panToEnd() {
-    this.viewX = this.totalLength;
+    const viewport = this._schematicZoom();
+    if (!viewport) return;
+    this.viewX = Math.max(0, (this._sToPixelOffset(this.totalLength, viewport.effZoom)
+      - viewport.W + 40) / viewport.effZoom);
     this._clampViewX();
     this._renderAll();
   }
 
   zoomAt(delta, cursorFraction) {
     const oldZoom = this.viewZoom;
-    this.viewZoom = Math.max(0.5, Math.min(10, this.viewZoom * (1 - delta * 0.001)));
-    const viewWidth = this.totalLength / this.viewZoom;
-    this.viewX += (cursorFraction * this.totalLength / oldZoom) - (cursorFraction * viewWidth);
+    const width = this._schematicZoom()?.W;
+    this.viewZoom = Math.max(0.0001, Math.min(10, oldZoom * Math.exp(-Math.max(-500, Math.min(500, delta)) * .001)));
+    this.viewX = zoomAroundCursor(this.viewX, oldZoom, this.viewZoom, width, cursorFraction);
     this._clampViewX();
     this._renderAll();
   }
@@ -2873,6 +2945,7 @@ export class BeamlineDesigner {
     this._updateInsertButtons();
 
     // Set focus row to palette
+    this._setDesk('parts');
     this.focusRow = 1;
     this._updateFocusRowVisuals();
 
@@ -2948,6 +3021,7 @@ export class BeamlineDesigner {
     if (removed > 0) parts.push(`${removed} removed`);
     if (replaced > 0) parts.push(`${replaced} replaced`);
 
+    if (!parts.length && this._hasDraftChanges()) parts.push('Tuned');
     this.summaryEl.textContent = parts.length > 0 ? parts.join(', ') : 'No changes';
 
     const costDelta = this._calcCostDelta();

@@ -295,6 +295,11 @@
       </div>
       <div id="hud-controls">
         <div id="hud-top-row">
+          <div id="lab-views" aria-label="Laboratory view">
+            <button class="mode-btn-lab" data-lab-view="operate">Operate</button>
+            <button class="mode-btn-lab" data-lab-view="build">Build</button>
+            <button class="mode-btn-lab" data-lab-view="analyze">Analyze</button>
+          </div>
           <div id="mode-switcher">
             <div class="mode-btn-wrap">
               <button class="mode-btn active" data-mode="beamline"><span class="mode-hotkey">1</span>Beamline</button>
@@ -305,6 +310,20 @@
             <button class="mode-btn" data-mode="grounds"><span class="mode-hotkey">5</span>Grounds</button>
             <button class="mode-btn mode-btn-demolish" data-mode="demolish"><span class="mode-hotkey">6</span>Demolish</button>
           </div>
+          <span id="lab-kit"></span><button class="hud-btn" id="lab-shelf" hidden>All equipment</button>
+          <div id="lab-line">
+            <select id="lab-lines" aria-label="Active beamline"></select>
+            <button class="hud-btn" id="lab-toggle">Start beam</button>
+            <button class="hud-btn" id="lab-inspect">Details</button>
+            <button class="hud-btn" id="lab-designer">Designer</button>
+            <span id="lab-signal"></span>
+          </div>
+        </div>
+        <div id="lab-goal"></div>
+        <div id="lab-experiments" hidden>
+          <select id="lab-contract" aria-label="Experiment"></select>
+          <button class="hud-btn" id="lab-start">Start run</button>
+          <span id="lab-requirement"></span>
         </div>
         <div id="hud-category-row">
           <div id="category-tabs">
@@ -313,6 +332,7 @@
           <button id="palette-expand-toggle" type="button" aria-expanded="false" aria-controls="component-palette" title="Show second build row">
             <span class="palette-expand-label">2 Rows</span><span aria-hidden="true">⌃</span><span class="sr-only">Show second build row</span>
           </button>
+          <input type="search" id="dsgn-search" placeholder="Find parts…" aria-label="Find Designer parts" autocomplete="off">
           <div id="palette-search">
             <input type="text" id="palette-search-input" placeholder="Search build menu&hellip;" autocomplete="off" spellcheck="false" aria-label="Search build menu">
           </div>
@@ -385,9 +405,16 @@
       <div id="dsgn-apply-status" class="dsgn-apply-status hidden" role="status"
            aria-live="polite"></div>
       <div class="dsgn-body">
-        <div class="dsgn-section-title dsgn-performance-title">
-          <span>Beamline Performance</span>
-          <span class="dsgn-performance-status">Tactical optics // live solution</span>
+        <div id="dsgn-workbench" role="group" aria-label="Designer workspace">
+          <button type="button" class="dsgn-btn" data-desk="tune">Tune</button>
+          <button type="button" class="dsgn-btn" data-desk="parts">Parts</button>
+          <button type="button" class="dsgn-btn" data-desk="plan">Optimize</button>
+          <span class="dsgn-gap"></span>
+          <button type="button" class="dsgn-btn" id="dsgn-fit">Fit line</button>
+          <button type="button" class="dsgn-btn" id="dsgn-prev" title="Previous adjustable component">◀ Prev</button>
+          <button type="button" class="dsgn-btn" id="dsgn-next" title="Next adjustable component">Next ▶</button>
+          <button type="button" class="dsgn-btn" id="dsgn-undo">Undo</button>
+          <span id="dsgn-delta" aria-live="polite"></span>
         </div>
         <div class="dsgn-plot-range-bar">
           <span class="dsgn-range-label">X:</span>

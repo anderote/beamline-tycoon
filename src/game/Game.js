@@ -80,6 +80,7 @@ import {
   beamlineUptime, facilityUptime,
 } from './aggregates.js';
 import * as research from './research.js';
+import { awardUniversityGrant, tickExperiment } from './university.js';
 import { checkObjectives } from './objectives.js';
 import { findStackTarget, collapsePlan } from './stacking.js';
 import {
@@ -126,7 +127,7 @@ import {
 const SERIALIZED_FIELDS = [
   // resources / progression
   'resources', 'completedResearch', 'activeResearch', 'researchProgress',
-  'completedObjectives', 'discoveries', 'tick', 'timeOfDay', 'paused', 'speed', 'log',
+  'completedObjectives', 'discoveries', 'activeExperiment', 'tick', 'timeOfDay', 'paused', 'speed', 'log',
   'tutorialDismissed', 'welcomeSeen', 'scenarioRules',
   // staff
   'staffCosts', 'staffMembers', 'staffNextId', 'staffCandidates', 'staffHireDiscount',
@@ -171,7 +172,7 @@ const SERIALIZED_FIELDS = [
 const UNDO_PRESERVED_FIELDS = [
   'tick', 'timeOfDay', 'paused', 'speed', 'log',
   'activeResearch', 'researchProgress', 'completedResearch',
-  'completedObjectives', 'discoveries',
+  'completedObjectives', 'discoveries', 'activeExperiment',
   'staffCosts', 'staffMembers', 'staffNextId', 'staffCandidates', 'staffHireDiscount',
   'savedDesigns', 'savedDesignNextId', 'beamlineDesignerWorkspaces',
   // zoneConnectivity's staffedOutput/peakTier are sim-accumulated staffing
@@ -213,7 +214,7 @@ const EMPTY_LOG = [];
 
 function normalizeScenarioRules(rules = {}) {
   return {
-    ...(rules?.career === 'standard' || rules?.career === 'challenge'
+    ...(rules?.career === 'university' || rules?.career === 'standard' || rules?.career === 'challenge'
       ? { career: rules.career } : {}),
     freeConstruction: rules?.freeConstruction === true,
     idealInfrastructure: rules?.idealInfrastructure === true,
@@ -377,6 +378,7 @@ export class Game {
       beamline: [],    // aggregate of all beamline nodes (populated by _updateAggregateBeamline)
       completedResearch: [],
       activeResearch: null,
+      activeExperiment: null,
       researchProgress: 0,
       completedObjectives: [],
       discoveries: 0,
@@ -5867,6 +5869,18 @@ export class Game {
 
     // Objectives (delegates to objectives module)
     const completedObjs = checkObjectives(this.state, (msg, type) => this.log(msg, type));
+    if (this.state.scenarioRules.career === 'university') {
+      const experiment = tickExperiment(this);
+      if (experiment) {
+        this.log(`Experiment complete: ${experiment.name}`, 'reward');
+        completedObjs.push(experiment);
+      }
+      const grant = awardUniversityGrant(this.state, this.registry.getAll());
+      if (grant) {
+        this.log(`Grant awarded: ${grant.name}`, 'reward');
+        completedObjs.push(grant);
+      }
+    }
     for (const obj of completedObjs) {
       this.emit('objectiveCompleted', obj);
     }
@@ -6792,6 +6806,7 @@ export class Game {
       for (const f of UNDO_PRESERVED_FIELDS) preserved[f] = this.state[f];
       resources = this._reconcileResources(data.state?.resources, opts.ledgerAt);
     }
+    this.state.activeExperiment = null;
     Object.assign(this.state, data.state);
     // A pre-Sandbox-rules save loaded over a creative session must restore
     // ordinary behavior instead of inheriting the live world's rules merely

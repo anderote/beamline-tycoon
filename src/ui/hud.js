@@ -125,6 +125,7 @@ function careerLabel(step) {
     case 'start': return step.ids.length === 1 ? 'Start 1 ready beam' : `Start ${step.ids.length} ready beams`;
     case 'operations': return `Control Room · ${step.reason}`;
     case 'economy': return 'Check research funding';
+    case 'sample': return `First sample · ${step.percent}%`;
     case 'collect': return `Research · ${step.data}/${step.target} data`;
     case 'choose': return `Choose research · ${step.count}/3 complete`;
     case 'research': return `${step.name} · ${step.percent}%`;
@@ -159,13 +160,14 @@ UIHost.prototype._updateHUD = function() {
   setEl('val-data', Math.floor(res.data));
   setEl('val-spares', Math.floor(res.spares));
 
+  this.labConsole?.render();
   const career = document.getElementById('career-action');
   if (career) {
     const step = careerAction(this.game);
     career.hidden = !step;
     if (step) {
       const label = careerLabel(step);
-      setEl('career-action', label);
+      setEl('career-action', step.action === 'operations' && label.length > 44 ? 'Check Control Room' : label);
       if (career.title !== label) career.title = label;
     }
   }
@@ -2633,6 +2635,7 @@ function formatRfFrequency(hz) {
 UIHost.prototype._createPaletteItem = function(key, comp, idx) {
   const unlocked = this.game.isComponentUnlocked(comp);
   if (!unlocked) return null;
+  if (this.activeMode === 'beamline' && this.labConsole && !this.labConsole.showPart(key, comp)) return null;
 
   // Beamline-type filter. This slot used to hold a MACHINE_TIER gate keyed on
   // the editing beamline's machine type, which was dead machinery — nothing
@@ -3223,6 +3226,7 @@ UIHost.prototype._bindHUDEvents = function() {
       document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       this.activeMode = mode;
+      this.labConsole?.show('build');
       this._generateCategoryTabs({ freshMode: previousMode !== mode });
       this._updateSystemStatsVisibility();
     });
@@ -3260,6 +3264,8 @@ UIHost.prototype._bindHUDEvents = function() {
     if (step.action === 'start') {
       startReadyBeams(this.game);
       this.requestHUDUpdate();
+    } else if (step.action === 'sample') {
+      this.labConsole?.show('analyze');
     } else if (step.action === 'operations') {
       document.getElementById('btn-control-room')?.click();
     } else if (step.action === 'economy') {
@@ -4134,6 +4140,7 @@ UIHost.prototype._bindPaletteSearch = function() {
   if (!input) return;
 
   const runSearch = (query) => {
+    if (this.game._designer?.isOpen) return;
     const q = query.trim();
     if (!q) {
       this._paletteSearchResults = null;

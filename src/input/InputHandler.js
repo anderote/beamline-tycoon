@@ -2462,8 +2462,12 @@ export class InputHandler {
         else this._toggleSelectionActionMode('mirror');
         return;
       }
+      // Never move the keyboard cursor through a hidden build palette.
+      const labView = document.body?.dataset?.labView;
+      const paletteHidden = labView === 'operate' || labView === 'analyze';
       // Arrow keys → palette navigation
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (paletteHidden) return;
         e.preventDefault();
         this._handlePaletteNav(e.key);
         return;
@@ -2498,7 +2502,8 @@ export class InputHandler {
       // C and M now belong to contextual Copy and Mirror everywhere.
       const paletteHotkeySlots = { z: 0, x: 1, v: 3, b: 4, n: 5 };
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
-          && Object.hasOwn(paletteHotkeySlots, k)) {
+          && Object.hasOwn(paletteHotkeySlots, k)
+          && !paletteHidden) {
         const slot = paletteHotkeySlots[k];
         const items = document.querySelectorAll('#component-palette .palette-item');
         if (items.length > slot) {
@@ -2599,7 +2604,7 @@ export class InputHandler {
           break;
         }
         case 'Tab': {
-          if (this.handlePanelAutoConnectKey(e)) break;
+          if (this.handlePanelAutoConnectKey(e) || paletteHidden) break;
           e.preventDefault();
           const mode = MODES[this.activeMode];
           if (!mode || mode.disabled) break;
@@ -3346,6 +3351,13 @@ export class InputHandler {
     this._hidePreview();
     document.querySelectorAll('.palette-item').forEach(el => el.classList.remove('kb-focus'));
     return true;
+  }
+
+  leaveBuildView() {
+    this.clearTool();
+    this.paletteIndex = -1;
+    this._hidePreview();
+    document.querySelectorAll('#component-palette .kb-focus').forEach(el => el.classList.remove('kb-focus'));
   }
 
   /** Disarm the active tool (if any), running its onExit. */

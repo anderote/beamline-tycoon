@@ -15,6 +15,7 @@ import './renderer/designer-renderer.js';
 import { ThreeRenderer } from './renderer3d/ThreeRenderer.js';
 import { YAW_STEP } from './renderer3d/free-orbit-math.js';
 import { InputHandler } from './input/InputHandler.js';
+import { LabConsole } from './ui/LabConsole.js';
 import { BeamlineDesigner } from './ui/BeamlineDesigner.js';
 import { GuidedBeamlineSetup } from './ui/GuidedBeamlineSetup.js';
 import { UtilityPlantGuide } from './ui/UtilityPlantGuide.js';
@@ -163,6 +164,7 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
   const designLibrary = new DesignLibrary(game, designer, renderer);
   const designPlacer = new DesignPlacer(game, renderer);
   game._designPlacer = designPlacer;
+  renderer.ui.labConsole = new LabConsole(game, input, renderer.ui, designer, designPlacer);
 
   // The one way a design becomes a placement ghost. Three surfaces reach it —
   // the design library's "Place" button, its Stock tab, and the blueprint
@@ -187,6 +189,7 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
     // before.
     if (design.typeId) game.startNewBeamline(design.typeId);
 
+    renderer.ui.labConsole.show('build');
     designPlacer.start(design);
     game.log('Click to place design. F=rotate, R=reflect, Esc=cancel', 'info');
   };
