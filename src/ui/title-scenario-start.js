@@ -27,7 +27,7 @@ export function startTitleScenario({
   probeWindow.resetForNewSession();
   guidedSetup.resetForNewSession();
   utilityPlantGuide.resetForNewSession();
-  renderer.resetViewForNewSession();
+  renderer.resetViewForNewSession(scenario.openingView);
   router.navigate('game');
   renderer.refreshForNewSession();
 

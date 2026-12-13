@@ -502,7 +502,9 @@ export const SCENARIOS = [
   {
     id: 'university', name: 'University Laboratory', difficulty: 'First career',
     desc: 'Commission a teaching linac, earn research grants and grow a working campus. One beamline, two staff and $2.5M.',
-    generator: generateUniversity, setup: setupUniversity, rules: { career: 'university' },
+    generator: generateUniversity, setup: setupUniversity,
+    rules: { career: 'university', startHour: 9 },
+    openingView: { panX: 2, panY: 6, width: 1320, height: 900 },
   },
   {
     id: MINOR_LAB_SCENARIO_ID,

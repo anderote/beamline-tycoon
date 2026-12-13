@@ -307,6 +307,10 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
       localStorage.removeItem(PENDING_SCENARIO_KEY);
       const scenario = resolveScenario(pendingScenario);
       if (launchScenario(game, scenario)) {
+        if (scenario.openingView) {
+          restoredView = null;
+          renderer.resetViewForNewSession(scenario.openingView);
+        }
         game.save();
         game.log(`Scenario "${scenario.name}" loaded.`, 'good');
       }

@@ -29,7 +29,7 @@ export const PLANT_BATCH_CHUNK_TILES = 24;
 const FAR_EVERGREEN_TYPES = new Set(['pineTree', 'cedarTree']);
 const FAR_PLANT_COLORS = Object.freeze({
   oakTree: 0x3f7d35,
-  mapleTree: 0x8a5134,
+  mapleTree: 0xcd5929,
   elmTree: 0x4f8538,
   birchTree: 0x609447,
   willowTree: 0x638f45,
@@ -918,6 +918,7 @@ function _buildBloom(color, h) {
   const bloomMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
   const bloom = new THREE.Mesh(bloomGeo, bloomMat);
   bloom.position.y = stemH + bloomR * 0.85;
+  bloom.userData.lodGroup = 'blooms';
   bloom.castShadow = true;
   group.add(bloom);
 
@@ -925,6 +926,7 @@ function _buildBloom(color, h) {
   const leafGeo = new THREE.SphereGeometry(leafR, 5, 4);
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x3e7a3e, roughness: 0.85 });
   const leaf = new THREE.Mesh(leafGeo, leafMat);
+  leaf.userData.lodGroup = stem.userData.lodGroup = 'stems';
   leaf.position.set(stemR * 2, stemH * 0.35, 0);
   leaf.scale.set(1.6, 0.5, 1.2);
   group.add(leaf);
@@ -951,6 +953,7 @@ function _buildPlanter(footW, footL, soilH, stoneH, stoneW) {
   const addWall = (w, d, x, z) => {
     const geo = new THREE.BoxGeometry(w, stoneH, d);
     const mesh = new THREE.Mesh(geo, stoneMat);
+    mesh.userData.lodGroup = 'planter';
     mesh.position.set(x, stoneH / 2, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -966,6 +969,7 @@ function _buildPlanter(footW, footL, soilH, stoneH, stoneW) {
   // Soil slab inside the walls
   const soilGeo = new THREE.BoxGeometry(footW - 2 * stoneW, soilH, footL - 2 * stoneW);
   const soil = new THREE.Mesh(soilGeo, soilMat);
+  soil.userData.lodGroup = 'foliage';
   soil.position.y = soilH / 2;
   soil.receiveShadow = true;
   group.add(soil);
@@ -1973,7 +1977,7 @@ export function decorationFarPresentation(typeId) {
   if (_isBatchablePlant(typeId)) return 'plant-silhouette';
   const def = LIGHTING_DEFS_BY_ID[typeId] || DECORATIONS_RAW[typeId];
   if (!def) return 'hidden';
-  if (def.category === 'hangings' || _isFlowerBedType(typeId)) return 'hidden';
+  if (def.category === 'hangings') return 'hidden';
   if (def.mount === 'wall' || def.mount === 'overhead' || def.mount === 'surface') return 'hidden';
   if (/trashCan|recyclingBin|bollardLight|floorLamp|arcFloorLamp|torchiere/i.test(typeId)) {
     return 'hidden';
@@ -2159,13 +2163,19 @@ function _authoredFarDecorationGeometry(def, source) {
   source.traverse(child => {
     if (!child.isMesh || !child.geometry?.attributes?.position) return;
     const material = Array.isArray(child.material) ? child.material[0] : child.material;
-    const geometry = child.geometry.clone();
+    // Keep the bed's authored colour pattern and positions in a single
+    // merged draw. Individual stems and leaves are subpixel at this scale.
+    const group = child.userData.lodGroup;
+    if (group === 'stems') return;
+    const geometry = group === 'blooms'
+      ? new THREE.OctahedronGeometry(child.geometry.parameters.radius * 1.35)
+      : child.geometry.clone();
     geometry.applyMatrix4(inverseRoot.clone().multiply(child.matrixWorld));
     const role = _decorationFarRole(child, material);
     parts.push({
       geometry,
-      material: child.material,
-      color: material?.color?.clone?.()
+      material: group === 'foliage' || group === 'planter' ? null : child.material,
+      color: group === 'foliage' ? 0x447738 : group === 'planter' ? 0xa8967d : material?.color?.clone?.()
         || new THREE.Color(def.spriteColor || def.color || 0x748087),
       role,
       name: child.name || role,
@@ -2178,6 +2188,7 @@ function _authoredFarDecorationGeometry(def, source) {
     footprintArea: Math.max(0.25, (def.subW ?? 2) * SUB)
       * Math.max(0.25, (def.subL ?? 2) * SUB),
     sourcePartCount: parts.length,
+    requiredGroupKeys: _isFlowerBedType(def.id) ? ['planter', 'foliage', 'blooms'] : [],
   });
   for (const part of parts) part.geometry.dispose?.();
   return geometry;
@@ -2373,10 +2384,11 @@ export class DecorationBuilder {
       if (decorationFarPresentation(dec.type) !== 'silhouette') continue;
       const def = LIGHTING_DEFS_BY_ID[dec.type] || DECORATIONS_RAW[dec.type];
       if (!def) continue;
-      let bucket = buckets.get(dec.type);
+      const key = _isFlowerBedType(dec.type) ? dec.type + ':' + (dec.variant ?? 0) : dec.type;
+      let bucket = buckets.get(key);
       if (!bucket) {
         bucket = { def, entries: [] };
-        buckets.set(dec.type, bucket);
+        buckets.set(key, bucket);
       }
       bucket.entries.push(dec);
     }
@@ -2387,7 +2399,8 @@ export class DecorationBuilder {
     const matrix = new THREE.Matrix4();
     const yAxis = new THREE.Vector3(0, 1, 0);
     const presentations = [];
-    for (const [type, { def, entries }] of buckets) {
+    for (const { def, entries } of buckets.values()) {
+      const type = def.id;
       const source = entries[0]?.id != null
         ? this._ordinaryGroupsById.get(entries[0].id)
         : null;
@@ -2731,10 +2744,14 @@ export class DecorationBuilder {
       const isShrub = dec.type === 'shrub';
       const isEvergreen = FAR_EVERGREEN_TYPES.has(dec.type);
       const crownKind = isEvergreen ? 'evergreen' : 'deciduous';
-      const crownWidth = Math.max(0.35, p.geoW * (isShrub ? 0.9 : 0.96));
-      const crownDepth = Math.max(0.35, p.geoL * (isShrub ? 0.9 : 0.96));
-      const crownHeight = Math.max(0.35, p.totalH * (isShrub ? 0.82 : (isEvergreen ? 0.78 : 0.68)));
-      const trunkHeight = isShrub ? 0 : Math.max(0.24, p.totalH * (isEvergreen ? 0.28 : 0.38));
+      // Keep the canopy broad at campus scale. Vary proportions by the
+      // same stable tree seed as the close model, retaining one instance.
+      const random = _prng(treeVisualSeed(dec.type, p.seed));
+      const spread = isShrub ? 0.9 : (isEvergreen ? 1.1 : 1.35) * (0.88 + random() * 0.24);
+      const crownWidth = Math.max(0.35, p.geoW * spread);
+      const crownDepth = Math.max(0.35, p.geoL * spread);
+      const crownHeight = Math.max(0.35, p.totalH * (isShrub ? 0.82 : (isEvergreen ? 0.78 : 0.56)) * (0.88 + random() * 0.24));
+      const trunkHeight = isShrub ? 0 : Math.max(0.24, p.totalH * (isEvergreen ? 0.28 : 0.4));
       const trunkWidth = Math.max(0.08, Math.min(p.geoW, p.geoL) * 0.1);
       rotation.setFromAxisAngle(yAxis, p.rotY);
 
@@ -2759,7 +2776,7 @@ export class DecorationBuilder {
     }
 
     const geometries = {
-      trunk: () => new THREE.CylinderGeometry(0.5, 0.62, 1, 5),
+      trunk: () => new THREE.CylinderGeometry(0.5, 0.72, 1, 5),
       deciduous: () => new THREE.SphereGeometry(0.5, 6, 4),
       evergreen: () => new THREE.ConeGeometry(0.5, 1, 6),
     };

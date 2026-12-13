@@ -168,7 +168,10 @@ export class LabConsole {
     const study = s.activeExperiment;
     const invitation = study ? '   /   Experiment · ' + study.elapsed + 's uninterrupted'
       : availableExperiments(s).length ? '   /   Experiments in Analyze' : '';
+    const arriving = kind === 'university' && !s.completedObjectives.includes('campusSample')
+      && !ready && !running && (s.tick === 0 || s.staffMembers.some(m => m.profession === 'operator' && m.job?.phase === 'travel'));
     const hint = !entry ? 'Build a beamline or load a design.' :
+      arriving ? 'Your operator is heading to the console. Select Start beam when ready.' :
       (!ready && beam.holdReason) || (view === 'analyze'
         ? 'Data path · ' + (s.dataSystemSnapshot?.bottleneck || 'Awaiting measurement') + '    /    Details opens the selected line'
         : (grant || 'Use 1–6 for construction.') + invitation);

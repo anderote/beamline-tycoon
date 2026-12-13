@@ -158,3 +158,27 @@ test('the legacy overhead span far model preserves wire and crossarm axes in bot
     'direction 1 rotates the complete span once and runs conductors along world Z');
   builder.dispose(parent);
 });
+
+test('flower borders keep different blooms in the same overview batch', () => {
+  const builder = new DecorationBuilder();
+  const parent = new THREE.Group();
+  const def = DECORATIONS_RAW.longFlowerBed;
+  builder.build([1, 5].map((variant, i) => ({
+    ...item(def, i), id: 'bed-' + i, variant,
+  })), parent);
+  builder.setDetailLevel(false);
+  const { batch, batchIds } = farType(parent, def.id);
+  assert.equal(batchIds.length, 2);
+  const colors = batch.geometry.getAttribute('color');
+  const palettes = batchIds.map(id => {
+    const metadata = batch.userData.farMetadata[id];
+    assert(metadata.farSelectedGroupNames.includes('blooms'));
+    const range = batch.userData.farTriangleRanges[id];
+    const palette = new Set();
+    for (let i = range.start * 3; i < range.start * 3 + metadata.vertexCount; i++) {
+      palette.add([colors.getX(i), colors.getY(i), colors.getZ(i)].join());
+    }
+    return palette;
+  });
+  assert.notDeepEqual(palettes[0], palettes[1]);
+});

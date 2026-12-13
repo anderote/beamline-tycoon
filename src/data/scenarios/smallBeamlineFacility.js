@@ -291,6 +291,17 @@ export function setupSmallBeamlineFacility(game, { teaching = false } = {}) {
     if (monitorBank) wire('dataFiber', { id: captureRack, port: 'data_out' }, { id: monitorBank, port: 'data_in' });
   }
 
+  if (teaching) {
+    // The gun and quadrupole together require 38 kW. Pair two 25 kW
+    // skids on both headers, using the spare branch on the main panel.
+    const second = game.placePlaceable({ type: 'lcwSkid', col: -4, row: -1, free: true, silent: true });
+    if (!second) throw new Error('University Laboratory second skid placement failed');
+    wire('powerCable', { id: mainPanel, role: 'source', index: 7 }, { id: second, role: 'sink' });
+    for (const [side, index] of [['right', 1], ['left', 0]]) {
+      wire('coolingWater', { id: second, role: 'source', side, index: 0 },
+        { id: skid, role: 'source', side, index });
+    }
+  }
   game.state.resources.funding = funding0;
   game.recalcAllBeamlines();
 }

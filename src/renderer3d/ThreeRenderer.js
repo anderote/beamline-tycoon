@@ -5152,14 +5152,16 @@ export class ThreeRenderer {
   }
 
   /** Restore the constructor camera pose for a new title-screen session. */
-  resetViewForNewSession() {
+  resetViewForNewSession(openingView) {
     this._focusing = false;
     this._viewRotating = false;
     this._freeOrbiting = false;
     this._snapping = false;
-    this._panX = 0;
-    this._panY = 0;
-    this.zoom = 1;
+    this._panX = openingView?.panX ?? 0;
+    this._panY = openingView?.panY ?? 0;
+    this.zoom = openingView ? Math.max(0.55, Math.min(1,
+      this.app.screen.width / openingView.width,
+      (this.app.screen.height - 190) / openingView.height)) : 1;
     this.viewMode = 'steep';
     this._isoYawIdx = 0;
     this._steepYawIdx = 0;

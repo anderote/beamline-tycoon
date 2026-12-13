@@ -216,6 +216,8 @@ function normalizeScenarioRules(rules = {}) {
   return {
     ...(rules?.career === 'university' || rules?.career === 'standard' || rules?.career === 'challenge'
       ? { career: rules.career } : {}),
+    ...(Number.isInteger(rules?.startHour) && rules.startHour >= 0 && rules.startHour < 24
+      ? { startHour: rules.startHour } : {}),
     freeConstruction: rules?.freeConstruction === true,
     idealInfrastructure: rules?.idealInfrastructure === true,
     unlockAllComponents: rules?.unlockAllComponents === true,
@@ -287,6 +289,14 @@ export const DAYLIGHT_ROOM_CAP = 3.0;
 // established dawn phase (see the state.timeOfDay initializer and isNightAt
 // below).
 const TIME_OF_DAY_PHASE_OFFSET_TICKS = DAY_LENGTH_TICKS / 4;
+
+// A new campus opens on the morning shift. Previously saved worlds and
+// scenarios without an explicit opening hour retain the dawn offset.
+function simulationTime({ tick, scenarioRules }) {
+  const offset = scenarioRules?.startHour == null ? TIME_OF_DAY_PHASE_OFFSET_TICKS
+    : scenarioRules.startHour * (DAY_LENGTH_TICKS / 24);
+  return ((tick + offset) % DAY_LENGTH_TICKS) / DAY_LENGTH_TICKS;
+}
 
 // Pure: true for the half of the day centred on midnight. timeOfDay is a
 // float in [0, 1) where 0 = midnight and 0.5 = noon.
@@ -1314,6 +1324,7 @@ export class Game {
   /** Install the persistent gameplay rules carried by a scenario. */
   setScenarioRules(rules = {}) {
     this.state.scenarioRules = normalizeScenarioRules(rules);
+    if (this.state.tick === 0) this.state.timeOfDay = simulationTime(this.state);
     this.solveRunner?.markTopologyDirty?.();
     this.state.nodeQualities = null;
     this.state.unwiredSinks = null;
@@ -5729,8 +5740,7 @@ export class Game {
     this.state.tick++;
     // Derived from the exact integer tick, not accumulated — see
     // TIME_OF_DAY_PHASE_OFFSET_TICKS above for why.
-    this.state.timeOfDay =
-      ((this.state.tick + TIME_OF_DAY_PHASE_OFFSET_TICKS) % DAY_LENGTH_TICKS) / DAY_LENGTH_TICKS;
+    this.state.timeOfDay = simulationTime(this.state);
 
     // Dev mode: keep funding pinned at a huge value. Placed at the top so
     // every cost check inside this tick sees the refilled balance.

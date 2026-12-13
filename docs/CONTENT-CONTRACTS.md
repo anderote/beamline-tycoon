@@ -513,6 +513,11 @@ the short authoring contract.
   vacuum, RF, cooling, data, staffing, and commissioning without authored
   infrastructure. Those rules persist with the Sandbox save and must not alter
   ordinary scenarios.
+- University Laboratory opens at 09:00. Its `startHour` rule follows the
+  save, while `openingView` applies only at New Game. Existing saves without
+  an opening hour retain the dawn clock. Keep the entrance accessible to all
+  staff stations, leave the east beam hall clear for extensions and verify the
+  two cooling circuits in `test/test-university-campus.js`.
 - Separate networks that cannot physically bridge (notably RF and cryogenics)
   instead of relying on adjacency.
 - Keep balance assertions about player outcomes and physical constraints. When
