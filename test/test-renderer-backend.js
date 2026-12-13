@@ -121,3 +121,10 @@ test('a stale fallback gets another WebGPU recreation attempt', () => {
   assert.equal(reloads, 1);
   assert.equal(session.getItem(RENDERER_RECOVERY_MODE_STORAGE_KEY), null);
 });
+
+test('packed light buffers reserve only the existing pool capacity', () => {
+ assert.equal(MANY_LIGHT_LIMITS.maxPointLights,32);
+ assert.equal(MANY_LIGHT_LIMITS.maxSpotLights,64);
+ const packedBytes=(MANY_LIGHT_LIMITS.maxPointLights*2+MANY_LIGHT_LIMITS.maxSpotLights*4)*16;
+ assert.equal(packedBytes,5120,'unused light records do not inflate the uniform buffers');
+});

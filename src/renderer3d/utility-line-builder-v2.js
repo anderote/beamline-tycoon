@@ -2950,6 +2950,9 @@ export class UtilityLineBuilderV2 {
    */
   build(utilityLines, placeablesById, parentGroup, opts = {}) {
     const seen = new Set();
+    let presentationChanged = false;
+    const previousSupport = this._rigidSupportGroup;
+    const previousBuses = new Map(this._busGroups);
     const lines = utilityLines || new Map();
     const errorByLineId = opts.state ? this._buildErrorMap(opts.state) : new Map();
     const energizedRfLineIds = opts.state
@@ -3005,9 +3008,11 @@ export class UtilityLineBuilderV2 {
         if (linePaths.has(old) && !this._relaxations.has(line.id) && !this._dragLineIds.has(line.id)) {
           this._setGroupFocusDimmed(old, false);
           refreshLineFlow(old, line, errorStatus, flowState, reversed);
+          presentationChanged = true;
           continue;
         }
       }
+      presentationChanged = true;
       const isNewLine = prevHash === undefined;
       const isDraggedLine = !!this._draggedPlaceableId
         && (line.start?.placeableId === this._draggedPlaceableId
@@ -3107,6 +3112,7 @@ export class UtilityLineBuilderV2 {
     // Remove groups for lines that no longer exist.
     for (const id of [...this._lineGroups.keys()]) {
       if (!seen.has(id)) {
+        presentationChanged = true;
         const g = this._lineGroups.get(id);
         parentGroup.remove(g);
         this._disposeGroup(g);
@@ -3118,10 +3124,21 @@ export class UtilityLineBuilderV2 {
     }
     this._buildRigidUtilitySupports(records, placeablesById, lineById, parentGroup);
     this._buildUtilityBuses(opts.state?.utilityBuses || [], parentGroup);
-    this._rebuildNearDetailBatches(parentGroup);
-    this._rebuildFarRouteBatches(parentGroup);
-    this._applyFocus();
+    presentationChanged ||= previousSupport !== this._rigidSupportGroup
+      || previousBuses.size !== this._busGroups.size
+      || [...this._busGroups].some(([id, group]) => previousBuses.get(id) !== group)
+      || this._batchParent !== parentGroup;
+    // Solver publication can change network IDs without changing a single
+    // visible line. Keep the existing GPU buffers in that case: re-merging all
+    // utility geometry here used to block camera input for seconds.
+    if (presentationChanged) {
+      this._rebuildNearDetailBatches(parentGroup);
+      this._rebuildFarRouteBatches(parentGroup);
+      this._applyFocus();
+      this._batchParent = parentGroup;
+    }
     this._hasBuiltOnce = true;
+    return presentationChanged;
   }
 
   _disposeFarRouteBatches(parentGroup) {

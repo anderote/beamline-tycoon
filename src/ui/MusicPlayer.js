@@ -103,6 +103,8 @@ export class MusicPlayer {
     this.tracks = [];
     this.currentIndex = -1;
     this.audio = new Audio();
+    this.audio.preload = 'none';
+    this._failedTracks = 0;
     this.audio.volume = 0.4;
     // Global handle so lightweight UI (e.g. the title-screen mute toggle) can
     // reach the player without threading a reference through every screen.
@@ -372,6 +374,11 @@ export class MusicPlayer {
     if (!this.themes[name] || name === this.currentTheme) return;
     const wasPlaying = this.isPlaying;
     this.audio.pause();
+    this._cancelResume?.();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    this._pendingResumeTime = 0;
+    this._failedTracks = 0;
     this.isPlaying = false;
 
     this.currentTheme = name;
@@ -432,10 +439,17 @@ export class MusicPlayer {
       }
     });
 
+    this.audio.addEventListener('playing', () => { this._failedTracks = 0; });
     this.audio.addEventListener('ended', () => this.next());
     this.audio.addEventListener('error', () => {
-      // Skip broken tracks
-      if (this.tracks.length > 1) this.next();
+      // A storage outage must not walk the entire catalog or loop forever.
+      if (++this._failedTracks < Math.min(3, this.tracks.length)) {
+        this.next();
+        return;
+      }
+      this.isPlaying = false;
+      this._updatePlayButton();
+      this._saveState();
     });
 
     // Apply a pending resume position once the track's metadata is known
@@ -459,6 +473,7 @@ export class MusicPlayer {
     });
 
     this.audio.addEventListener('play', () => {
+      this._cancelResume?.();
       this.isPlaying = true;
       this._updatePlayButton();
       this._saveState();
@@ -539,7 +554,8 @@ export class MusicPlayer {
       this._updatePlayButton();
       this.playBtn.classList.remove('mp-attention');
       this._saveState();
-    }).catch(() => {
+    }).catch((error) => {
+      if (error?.name !== 'NotAllowedError') return;
       // Autoplay blocked — start on the NEXT user interaction. On slow
       // cold boots (the web deploy) the user's first clicks can precede
       // this point, so also pulse the play button as a visible invitation
@@ -547,9 +563,14 @@ export class MusicPlayer {
       this.isPlaying = false;
       this._updatePlayButton();
       this.playBtn.classList.add('mp-attention');
-      const resume = () => {
+      this._cancelResume?.();
+      this._cancelResume = () => {
         document.removeEventListener('pointerdown', resume, true);
         document.removeEventListener('keydown', resume, true);
+        this._cancelResume = null;
+      };
+      const resume = () => {
+        this._cancelResume();
         this.audio.play().then(() => {
           this.isPlaying = true;
           this._updatePlayButton();
@@ -568,6 +589,7 @@ export class MusicPlayer {
       this.audio.pause();
       this.isPlaying = false;
     } else {
+      this._failedTracks = 0;
       this._playTrack(this.currentIndex);
     }
     this._updatePlayButton();
@@ -613,7 +635,8 @@ export class MusicPlayer {
     this.currentIndex = index;
     const targetUrl = this.tracks[index].url;
     const resolved = new URL(targetUrl, location.href).href;
-    if (this.audio.src !== resolved) {
+    if (this.audio.src !== resolved || this.audio.error) {
+      if (this.audio.src !== resolved) this._pendingResumeTime = 0;
       this.audio.src = targetUrl;
     }
     this.audio.play().catch(() => {});
@@ -742,7 +765,7 @@ export class MusicPlayer {
   _saveState() {
     if (!this._stateReady) return;
     try {
-      const t = this.audio.currentTime;
+      const t = this._pendingResumeTime || this.audio.currentTime;
       localStorage.setItem(MUSIC_STATE_KEY, JSON.stringify({
         selectedTheme: this.currentTheme,
         currentIndex: this.currentIndex,

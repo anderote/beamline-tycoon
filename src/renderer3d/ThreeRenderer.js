@@ -1,3 +1,4 @@
+import { installVisibleMatrixUpdates } from './visible-matrix-updates.js';
 import { IdlePipelineWarmup } from './idle-pipeline-warmup.js';
 // src/renderer3d/ThreeRenderer.js — Three.js scaffold with isometric camera
 // THREE is loaded as a CDN global — do NOT import it
@@ -293,6 +294,9 @@ export class ThreeRenderer {
     this._idlePipelineWarmup = new IdlePipelineWarmup({
       busy: () => this.renderingSuspended || this.isWorldCovered?.() || this._worldPipelineCompilePending
         || this._worldExpansionContinuationPending
+        || this._inputHandler?.isPanning
+        || this._inputHandler?.keysDown?.size > 0
+        || this._viewRotating || this._snapping || this._freeOrbiting || this._focusing
         || performance.now() < this._cameraMotionUntilMs,
     });
     this._lodPresentationRevision = 0;
@@ -577,7 +581,9 @@ export class ThreeRenderer {
     this.renderer = this._rendererBackend.renderer;
     this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Five-tap PCF keeps filtered shadows while avoiding PCFSoft's large
+    // unrolled shader graph, which exceeded WebKit private-memory limits.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = CINEMATIC_LIGHTING.exposure.day;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -596,6 +602,7 @@ export class ThreeRenderer {
 
     // Scene
     this.scene = new THREE.Scene();
+    installVisibleMatrixUpdates(this.scene);
     this.scene.background = new THREE.Color(0x091126);
     this.scene.fog = new THREE.FogExp2(0x14213a, CINEMATIC_LIGHTING.atmosphere.dayDensity);
 
@@ -1728,7 +1735,7 @@ export class ThreeRenderer {
 
   /**
    * Pan the scene by (dxScreen, dyScreen) screen pixels. Works for any view
-   * rotation because it derives the world XZ delta via raycasting.
+   * rotation by projecting the camera axes onto the horizontal plane.
    *
    * Convention: positive dxScreen means "content follows cursor to the right"
    * (natural mouse-drag semantics). WASD callers pass inverted deltas so that
@@ -1739,16 +1746,18 @@ export class ThreeRenderer {
     this._focusing = false;   // manual pan cancels a focus animation
     this._noteCameraMotion();
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const p0 = this._raycastGround(cx, cy, rect);
-    const p1 = this._raycastGround(cx + dxScreen, cy + dyScreen, rect);
-    if (!p0 || !p1) return;
-    // p1 - p0 is the world delta that the offset cursor corresponds to.
-    // Subtract so that dragging the cursor right shifts the lookAt LEFT,
-    // making the scene follow the cursor (natural drag feel).
-    this._panX -= (p1.x - p0.x);
-    this._panY -= (p1.z - p0.z);
+    if (!rect.width || !rect.height) return;
+    const camera = this.camera;
+    camera.updateWorldMatrix(true, false);
+    const axes = camera.matrixWorld.elements;
+    // Columns 0 and 1 are screen right and up. Project their displacement
+    // along the orthographic viewing direction until its vertical part is zero.
+    if (Math.abs(axes[9]) < 1e-6) return;
+    const right = dxScreen * (camera.right - camera.left) / (camera.zoom * rect.width);
+    const up = -dyScreen * (camera.top - camera.bottom) / (camera.zoom * rect.height);
+    const depth = -(right * axes[1] + up * axes[5]) / axes[9];
+    this._panX -= right * axes[0] + up * axes[4] + depth * axes[8];
+    this._panY -= right * axes[2] + up * axes[6] + depth * axes[10];
     this._updateCameraLookAt();
     this._syncOverlayFromPan(false);
     if (this._updateAnchoredWindows) this._updateAnchoredWindows();
@@ -1791,7 +1800,6 @@ export class ThreeRenderer {
     this._focusing = false;   // manual pan cancels a focus animation
     this._panX = startPanX;
     this._panY = startPanY;
-    this._updateCameraLookAt();
     this.panBy(dxTotal, dyTotal);
   }
 

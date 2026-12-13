@@ -1,5 +1,6 @@
 import { WebGPURenderer } from 'three/webgpu';
 import { PackedDynamicLighting } from './lighting/packed-dynamic-lighting.js';
+import { MAX_DYNAMIC_POINT_LIGHTS, MAX_FIXTURE_LIGHTS } from './lighting-quality.js';
 
 export const RENDERER_MODE_STORAGE_KEY = 'beamlineTycoon.renderer';
 export const RENDERER_RECOVERY_MODE_STORAGE_KEY = 'beamlineTycoon.rendererRecovery';
@@ -8,8 +9,9 @@ export const RENDERER_RECOVERY_COOLDOWN_MS = 5 * 60_000;
 
 const MANY_LIGHT_LIMITS = Object.freeze({
   maxDirectionalLights: 4,
-  maxPointLights: 128,
-  maxSpotLights: 128,
+  // Match the real pools rather than reserving unused uniform records.
+  maxPointLights: MAX_DYNAMIC_POINT_LIGHTS,
+  maxSpotLights: MAX_FIXTURE_LIGHTS,
   maxHemisphereLights: 2,
 });
 

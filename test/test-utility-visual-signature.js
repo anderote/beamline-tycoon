@@ -101,3 +101,8 @@ test('flow signature changes when solved RF or cryogenic capacity turns on or of
     );
   }
 });
+
+test('solver network IDs do not invalidate unchanged line presentations', () => {
+ assert.equal(utilityLineVisualSignature(state()),utilityLineVisualSignature(state([],{networkId:'rediscovered'})));
+ assert.equal(utilityLineVisualSignature(state([{severity:'hard'}])),utilityLineVisualSignature(state([{severity:'hard'}],{networkId:'rediscovered'})));
+});

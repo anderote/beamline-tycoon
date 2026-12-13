@@ -26,7 +26,6 @@ export function utilityTopologyVisualSignature(state) {
       const sources = (network?.sources || []).map(sourceKey).filter(Boolean).sort();
       entries.push([
         String(utilityType),
-        String(network?.id ?? ''),
         lineIds.join(','),
         sources.join(','),
       ].join(':'));

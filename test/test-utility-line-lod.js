@@ -312,3 +312,19 @@ test('losing and restoring service updates flow without replacing the route', ()
   assert.equal(group.userData.visualEffects[0].state, 'ok');
   builder.dispose(parent);
 });
+
+test('unchanged solved lines retain GPU batches; path changes and removal replace them', () => {
+ const builder=new UtilityLineBuilderV2(),parent=new THREE_NS.Group();
+ const record=line('cached-route','waterSupplyPipe',0),lines=new Map([[record.id,record]]);
+ assert.equal(builder.build(lines,new Map(),parent),true);
+ const batches=()=>parent.children.filter(o=>o.userData?.isUtilityFarRouteBatch||o.userData?.isUtilityNearDetailBatch);
+ const original=batches();assert.ok(original.length>0);
+ let disposed=0;for(const mesh of original)mesh.geometry.addEventListener('dispose',()=>disposed++);
+ assert.equal(builder.build(lines,new Map(),parent),false);
+ assert.deepEqual(batches(),original);assert.equal(disposed,0);
+ record.path[1].col=8;
+ assert.equal(builder.build(lines,new Map(),parent),true);assert.ok(disposed>0);
+ assert.equal(builder.build(new Map(),new Map(),parent),true);
+ assert.equal(batches().length,0);
+ builder.dispose(parent);
+});

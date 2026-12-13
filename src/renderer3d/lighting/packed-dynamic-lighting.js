@@ -25,13 +25,14 @@ const MAX_PROPS = {
   HemisphereLight: 'maxHemisphereLights',
 };
 
+// Object3D.type is stable in production; constructor names are minified.
 function canBatch(light) {
   const projectedSpot = light.isSpotLight === true
     && (light.map !== null || light.colorNode !== undefined);
   return light.isNode !== true
     && light.castShadow !== true
     && !projectedSpot
-    && DATA_NODES[light.constructor.name] !== undefined;
+    && DATA_NODES[light.type] !== undefined;
 }
 
 class PackedDynamicLightsNode extends DynamicLightsNode {
@@ -45,7 +46,7 @@ class PackedDynamicLightsNode extends DynamicLightsNode {
       if (light.isNode === true) {
         lightNodes.push(nodeObject(light));
       } else if (canBatch(light)) {
-        const type = light.constructor.name;
+        const type = light.type;
         const list = lightsByType.get(type);
         if (list) list.push(light);
         else lightsByType.set(type, [light]);

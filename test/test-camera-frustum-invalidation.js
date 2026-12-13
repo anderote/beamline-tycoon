@@ -65,8 +65,8 @@ test('multi-ray camera gestures reuse one canvas bounds read', () => {
   const pan = methodBody('panBy', 'panScreenAligned');
   assert.equal((pan.match(/getBoundingClientRect\(\)/g) || []).length, 1,
     'drag panning reads canvas bounds once');
-  assert.equal((pan.match(/_raycastGround\([^\n]*rect\)/g) || []).length, 2,
-    'both pan mapping raycasts share those bounds');
+  assert.doesNotMatch(pan, /_raycastGround|intersectObject/,
+    'dragging maps screen deltas independently of terrain mesh complexity');
 });
 
 test('camera motion uses the backend-safe render path and defers shadow refreshes', () => {
