@@ -2,23 +2,32 @@
 // wrappers/hitboxes for selection and ownership. Glow and movable parts stay
 // on their original meshes. Batches never own shared geometry or materials.
 export class StaticRoleBatches {
-  constructor() { this.meshes = []; this.sources = []; this.roots = new Map(); }
-  clear() {
+  constructor() { this.meshes = []; this.sources = []; this.roots = new Map(); this.byKey = new Map(); }
+  releaseSources() {
     for (const source of this.sources) {
       source.visible = true;
       delete source.userData.instancedRoleSource;
     }
+    this.sources = [];
+    this.roots.clear();
+  }
+  clear() {
+    this.releaseSources();
+    this.byKey.clear();
     for (const mesh of this.meshes) {
       mesh.parent?.remove(mesh);
       mesh.dispose?.();
     }
     this.meshes = [];
-    this.sources = [];
-    this.roots.clear();
   }
   rebuild(roots) {
-    this.clear();
-    if (!THREE.InstancedMesh) return;
+    this.releaseSources();
+    if (!THREE.InstancedMesh) return this.clear();
+    // WebGPU binds each instance buffer into its node graph. Replacing a
+    // batch on a simulation refresh discards its compiled shader as well.
+    const previous = this.byKey;
+    this.byKey = new Map();
+    this.meshes = [];
     const buckets = new Map();
     const parents = new Map();
     for (const root of roots) {
@@ -42,10 +51,13 @@ export class StaticRoleBatches {
         bucket.entries.push({ mesh, root, matrix: inverse.clone().multiply(mesh.matrixWorld) });
       });
     }
-    for (const { parent, entries } of buckets.values()) {
+    for (const [key, { parent, entries }] of buckets) {
       if (entries.length < 2) continue;
       const first = entries[0].mesh;
-      const batch = new THREE.InstancedMesh(first.geometry, first.material, entries.length);
+      let batch = previous.get(key);
+      if (batch?.count === entries.length) previous.delete(key);
+      else batch = new THREE.InstancedMesh(first.geometry, first.material, entries.length);
+      this.byKey.set(key, batch);
       batch.castShadow = first.castShadow;
       batch.receiveShadow = first.receiveShadow;
       batch.renderOrder = first.renderOrder;
@@ -66,8 +78,12 @@ export class StaticRoleBatches {
       });
       batch.instanceMatrix.needsUpdate = true;
       batch.computeBoundingSphere();
-      parent.add(batch);
+      if (batch.parent !== parent) parent.add(batch);
       this.meshes.push(batch);
+    }
+    for (const batch of previous.values()) {
+      batch.parent?.remove(batch);
+      batch.dispose();
     }
   }
   /** Placement settles and physical incidents move canonical wrappers. */

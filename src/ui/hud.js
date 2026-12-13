@@ -18,8 +18,9 @@ import { UTILITY_TYPES } from '../utility/registry.js';
 import { RF_BANDS } from '../utility/types/rfWaveguide.js';
 import { DECORATIONS } from '../data/decorations.js';
 import { formatEnergy, UNITS } from '../data/units.js';
-import { renderComponentThumbnail } from '../renderer3d/component-builder.js';
-import { renderDecorationThumbnail } from '../renderer3d/decoration-builder.js';
+import { createThumbnailQueue } from './palette-thumbnails.js';
+import { renderComponentThumbnail, cachedComponentThumbnail } from '../renderer3d/component-builder.js';
+import { renderDecorationThumbnail, cachedDecorationThumbnail } from '../renderer3d/decoration-builder.js';
 import { windowPreviewDataUrl } from './window-preview.js';
 import { renderDoorPalettePreview } from './door-palette-preview.js';
 import { DEMOLISH_FILTERS, defaultDemolishFilters } from '../input/demolishScopes.js';
@@ -80,6 +81,23 @@ function resolveVariantPreview(def, vi) {
   const tint = def.variantTints?.[vi];
   return tint != null ? tint : null;
 }
+
+const queueThumbnail = createThumbnailQueue();
+function paletteThumbnail(card, id, decoration, variant = 0, alt = '', fallback) {
+  const cached = decoration ? cachedDecorationThumbnail(id, variant) : cachedComponentThumbnail(id);
+  queueThumbnail(card, () => {
+    const url = cached || (decoration
+      ? renderDecorationThumbnail(id, 96, variant) : renderComponentThumbnail(id, 96));
+    if (!url) return fallback?.();
+    const img = document.createElement('img');
+    img.src = url;
+    img.width = img.height = 96;
+    img.alt = alt;
+    img.style.objectFit = 'contain';
+    card.replaceChildren(img);
+  }, cached);
+}
+
 
 // When multiple variants share a single base texture (e.g. the lab-floor
 // epoxy variants which all use tile_labFloor.png tinted in-engine via
@@ -2069,24 +2087,15 @@ UIHost.prototype._renderPaletteImpl = function(tabCategory) {
       const previewEl = document.createElement('div');
       previewEl.className = 'palette-preview';
       const setPreview = (variantIdx) => {
-        previewEl.innerHTML = '';
-        const thumbUrl = renderDecorationThumbnail(key, 96, variantIdx);
-        if (thumbUrl) {
-          const img = document.createElement('img');
-          img.src = thumbUrl;
-          img.alt = dec.name;
-          img.width = 96;
-          img.height = 96;
-          img.style.objectFit = 'contain';
-          previewEl.appendChild(img);
-        } else {
+        paletteThumbnail(previewEl, key, true, variantIdx, dec.name, () => {
+          previewEl.innerHTML = '';
           const spritePath = this.sprites.getSpritePath(dec.spriteKey);
           const img = document.createElement('img');
           img.src = spritePath || assetUrl(`assets/decorations/${dec.spriteKey}.png`);
           img.alt = dec.name;
           img.onerror = () => { img.style.display = 'none'; };
           previewEl.appendChild(img);
-        }
+        });
       };
       setPreview(initialVariant);
       item.appendChild(previewEl);
@@ -2327,20 +2336,12 @@ UIHost.prototype._renderPaletteImpl = function(tabCategory) {
         // hex-clip color swatch for defs without any geometry.
         const fPreviewEl = document.createElement('div');
         fPreviewEl.className = 'palette-preview';
-        const thumbUrl = renderComponentThumbnail(key, 96);
-        if (thumbUrl) {
-          const img = document.createElement('img');
-          img.src = thumbUrl;
-          img.width = 96;
-          img.height = 96;
-          img.style.objectFit = 'contain';
-          fPreviewEl.appendChild(img);
-        } else {
+        paletteThumbnail(fPreviewEl, key, false, 0, furn.name, () => {
           const swatch = document.createElement('div');
           const c = furn.spriteColor || 0x888888;
           swatch.style.cssText = `width:32px;height:24px;background:#${c.toString(16).padStart(6,'0')};clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);`;
           fPreviewEl.appendChild(swatch);
-        }
+        });
         item.appendChild(fPreviewEl);
 
         const nameEl = document.createElement('div');
@@ -2690,9 +2691,6 @@ UIHost.prototype._createPaletteItem = function(key, comp, idx) {
   // Sprite preview — use 3D thumbnail if available, otherwise isometric box swatch
   const previewEl = document.createElement('div');
   previewEl.className = 'palette-preview';
-  const thumbUrl = isUniversalBus ? null : paletteKind === 'decoration'
-    ? renderDecorationThumbnail(key, 96)
-    : renderComponentThumbnail(key, 96);
   if (isUniversalBus) {
     const rack = document.createElement('div');
     rack.setAttribute('aria-hidden', 'true');
@@ -2702,26 +2700,21 @@ UIHost.prototype._createPaletteItem = function(key, comp, idx) {
       + 'background:repeating-linear-gradient(0deg,transparent 0 3px,#89959d 3px 5px);'
       + 'filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));';
     previewEl.appendChild(rack);
-  } else if (thumbUrl) {
-    const img = document.createElement('img');
-    img.src = thumbUrl;
-    img.width = 96;
-    img.height = 96;
-    img.style.objectFit = 'contain';
-    previewEl.appendChild(img);
   } else {
-    const color = comp.spriteColor || 0x888888;
-    const hex = '#' + color.toString(16).padStart(6, '0');
-    const darkHex = '#' + this.sprites._darken(color, 0.7).toString(16).padStart(6, '0');
-    const rightHex = '#' + this.sprites._darken(color, 0.85).toString(16).padStart(6, '0');
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', '48');
-    svg.setAttribute('height', '40');
-    svg.setAttribute('viewBox', '0 0 48 40');
-    svg.innerHTML = `<polygon points="24,4 44,14 24,24 4,14" fill="${hex}"/>` +
-      `<polygon points="4,14 24,24 24,36 4,26" fill="${darkHex}"/>` +
-      `<polygon points="44,14 24,24 24,36 44,26" fill="${rightHex}"/>`;
-    previewEl.appendChild(svg);
+    paletteThumbnail(previewEl, key, paletteKind === 'decoration', 0, comp.name, () => {
+      const color = comp.spriteColor || 0x888888;
+      const hex = '#' + color.toString(16).padStart(6, '0');
+      const darkHex = '#' + this.sprites._darken(color, 0.7).toString(16).padStart(6, '0');
+      const rightHex = '#' + this.sprites._darken(color, 0.85).toString(16).padStart(6, '0');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '48');
+      svg.setAttribute('height', '40');
+      svg.setAttribute('viewBox', '0 0 48 40');
+      svg.innerHTML = `<polygon points="24,4 44,14 24,24 4,14" fill="${hex}"/>` +
+        `<polygon points="4,14 24,24 24,36 4,26" fill="${darkHex}"/>` +
+        `<polygon points="44,14 24,24 24,36 44,26" fill="${rightHex}"/>`;
+      previewEl.appendChild(svg);
+    });
   }
   item.appendChild(previewEl);
 
@@ -3251,8 +3244,10 @@ UIHost.prototype._bindHUDEvents = function() {
       if (overlay) {
         overlay.classList.toggle('hidden');
         if (!overlay.classList.contains('hidden')) {
-          this._treeLayout = null; // force relayout
+          document.getElementById('tt-popover')?.classList.add('hidden');
           this._renderTechTree();
+          const stage = careerAction(this.game);
+          if (stage?.category) this._scrollToCategory(stage.category);
         }
       }
     });
@@ -4205,39 +4200,22 @@ UIHost.prototype._buildSearchResultPreview = function(result, def) {
   const { kind, id } = result;
 
   if (kind === 'component' || kind === 'facility' || kind === 'furnishing') {
-    const thumbUrl = renderComponentThumbnail(id, 96);
-    if (thumbUrl) {
-      const img = document.createElement('img');
-      img.src = thumbUrl;
-      img.width = 96;
-      img.height = 96;
-      img.style.objectFit = 'contain';
-      previewEl.appendChild(img);
-    } else {
+    paletteThumbnail(previewEl, id, false, 0, def.name, () => {
       const color = def.spriteColor || 0x888888;
       const hex = '#' + color.toString(16).padStart(6, '0');
       const swatch = document.createElement('div');
       swatch.style.cssText = `width:48px;height:40px;background:${hex};border-radius:4px;`;
       previewEl.appendChild(swatch);
-    }
+    });
   } else if (kind === 'decoration') {
-    const vi = recallVariant(id);
-    const thumbUrl = renderDecorationThumbnail(id, 96, vi);
-    if (thumbUrl) {
-      const img = document.createElement('img');
-      img.src = thumbUrl;
-      img.width = 96;
-      img.height = 96;
-      img.style.objectFit = 'contain';
-      previewEl.appendChild(img);
-    } else {
+    paletteThumbnail(previewEl, id, true, recallVariant(id), def.name, () => {
       const spritePath = this.sprites.getSpritePath(def.spriteKey);
       const img = document.createElement('img');
       img.src = spritePath || assetUrl(`assets/decorations/${def.spriteKey}.png`);
       img.alt = def.name;
       img.onerror = () => { img.style.display = 'none'; };
       previewEl.appendChild(img);
-    }
+    });
   } else if (kind === 'window') {
     const vi = recallVariant(id);
     const img = document.createElement('img');

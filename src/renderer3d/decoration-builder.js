@@ -3087,13 +3087,16 @@ function _getDecThumbRenderer(size) {
  * @param {number} [variant=0]  Variant index (flower bed color palette, etc.)
  * @returns {string|null} data: URL, static asset URL, or null
  */
+export function cachedDecorationThumbnail(typeId, variant = 0) {
+  return variant ? _decThumbCache.get(typeId + ':' + variant)
+    : _staticDecorationThumbMap[typeId] || _decThumbCache.get(typeId);
+}
+
 export function renderDecorationThumbnail(typeId, size = 96, variant = 0) {
-  const cacheKey = variant ? `${typeId}:${variant}` : typeId;
-  // Static PNG override — only for default (variant 0) since baked thumbnails
-  // don't carry variant info.
-  if (!variant && _staticDecorationThumbMap[typeId]) return _staticDecorationThumbMap[typeId];
+  const cached = cachedDecorationThumbnail(typeId, variant);
+  if (cached) return cached;
   if (typeof THREE === 'undefined') return null;
-  if (_decThumbCache.has(cacheKey)) return _decThumbCache.get(cacheKey);
+  const cacheKey = variant ? typeId + ':' + variant : typeId;
 
   // Lighting fixtures live in LIGHTING_DEFS, not DECORATIONS_RAW (see
   // src/data/placeables/lighting.js) — fall back so the palette gets a live

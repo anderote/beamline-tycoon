@@ -1,6 +1,7 @@
 // === OVERLAYS EXTENSION ===
 // Adds component popup, tech tree, and context-window rendering to UIHost.prototype.
 
+import { researchStartIssue } from '../game/research.js';
 import { _pxText } from '../renderer/Renderer.js';
 import { formatResearchEffect } from './format.js';
 import { UIHost } from './UIHost.js';
@@ -4537,6 +4538,7 @@ UIHost.prototype._renderTechTree = function() {
   canvas.innerHTML = '';
 
   // Category tabs
+  const selectedCategory = tabsEl.querySelector('.active')?.dataset.category;
   tabsEl.innerHTML = '';
   for (const [catId, cat] of Object.entries(RESEARCH_CATEGORIES)) {
     const tab = document.createElement('div');
@@ -4544,10 +4546,9 @@ UIHost.prototype._renderTechTree = function() {
     tab.textContent = cat.name;
     tab.style.setProperty('--cat-color', cat.color);
     tab.dataset.category = catId;
+    if (selectedCategory === catId) tab.classList.add('active');
     tab.addEventListener('click', () => {
       this._scrollToCategory(catId);
-      tabsEl.querySelectorAll('.tt-cat-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
     });
     tabsEl.appendChild(tab);
   }
@@ -4683,6 +4684,16 @@ UIHost.prototype._renderTechTree = function() {
   }
 };
 
+function updateResearchButton(game) {
+  const start = document.getElementById('tt-btn-start');
+  const popover = document.getElementById('tt-popover');
+  if (!start || !popover || popover.classList.contains('hidden')) return;
+  const issue = researchStartIssue(start.dataset.project, game.state);
+  if (start.disabled !== !!issue) start.disabled = !!issue;
+  const hint = document.getElementById('tt-start-issue');
+  if (hint.textContent !== issue) hint.textContent = issue;
+}
+
 UIHost.prototype._showResearchPopover = function(id, nodeEl) {
   const r = RESEARCH[id];
   const popover = document.getElementById('tt-popover');
@@ -4741,7 +4752,7 @@ UIHost.prototype._showResearchPopover = function(id, nodeEl) {
   let buttonsHtml;
   if (available && !isActive && !isBlocked) {
     buttonsHtml = `
-      <button class="tt-btn-research" id="tt-btn-start">Research</button>
+      <button class="tt-btn-research" id="tt-btn-start" data-project="${id}">Research</button>
       <button class="tt-btn-cancel" id="tt-btn-close">Close</button>
     `;
   } else {
@@ -4755,6 +4766,7 @@ UIHost.prototype._showResearchPopover = function(id, nodeEl) {
     ${requiresText ? `<div class="tt-popover-requires">${requiresText}</div>` : ''}
     ${labText ? `<div class="tt-popover-lab" style="color:${speedMult === null ? '#c44' : speedMult > 1 ? '#ca4' : '#8c8'};font-size:11px;margin:4px 0">${labText}</div>` : ''}
     <div class="tt-popover-cost">Cost: ${costs} | ${r.duration}s${speedMult && speedMult > 1 ? ` (effective: ${Math.round(r.duration * speedMult)}s)` : ''}</div>
+    <div class="tt-popover-requires" id="tt-start-issue" role="status"></div>
     <div class="tt-popover-buttons">
       ${buttonsHtml}
     </div>
@@ -4766,6 +4778,7 @@ UIHost.prototype._showResearchPopover = function(id, nodeEl) {
   popover.style.top = rect.top + 'px';
 
   popover.classList.remove('hidden');
+  updateResearchButton(this.game);
   const popRect = popover.getBoundingClientRect();
   if (popRect.right > window.innerWidth) {
     popover.style.left = (rect.left - popRect.width - 8) + 'px';
@@ -4777,8 +4790,8 @@ UIHost.prototype._showResearchPopover = function(id, nodeEl) {
   const startBtn = document.getElementById('tt-btn-start');
   if (startBtn) {
     startBtn.addEventListener('click', () => {
-      this.game.startResearch(id);
-      popover.classList.add('hidden');
+      if (this.game.startResearch(id)) popover.classList.add('hidden');
+      else updateResearchButton(this.game);
     });
   }
   document.getElementById('tt-btn-close').addEventListener('click', () => {
@@ -4795,9 +4808,11 @@ UIHost.prototype._scrollToCategory = function(catId) {
   if (!wrapper) return;
 
   const wrapperW = wrapper.clientWidth;
-  const targetX = pos.x + 130 - wrapperW / 2;
-
-  this._treePanX = -targetX * this._treeZoom;
+  document.getElementById('tt-popover')?.classList.add('hidden');
+  for (const tab of document.querySelectorAll('.tt-cat-tab')) {
+    tab.classList.toggle('active', tab.dataset.category === catId);
+  }
+  this._treePanX = wrapperW / 2 - (pos.x + 130) * this._treeZoom;
   this._treePanY = 0;
   this._applyTreeTransform();
 };
@@ -4814,6 +4829,7 @@ UIHost.prototype._applyTreeTransform = function() {
 UIHost.prototype._updateTreeProgress = function() {
   const overlay = document.getElementById('research-overlay');
   if (!overlay || overlay.classList.contains('hidden')) return;
+  updateResearchButton(this.game);
   if (!this.game.state.activeResearch) return;
 
   const r = RESEARCH[this.game.state.activeResearch];

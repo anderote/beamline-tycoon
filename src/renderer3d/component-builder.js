@@ -4901,10 +4901,14 @@ export function measureShellSurfaces(compType, requests) {
   return out;
 }
 
+export function cachedComponentThumbnail(compType) {
+  return _staticThumbMap[compType] || _thumbCache.get(compType);
+}
+
 export function renderComponentThumbnail(compType, size = 64) {
-  if (_staticThumbMap[compType]) return _staticThumbMap[compType];
+  const cached = cachedComponentThumbnail(compType);
+  if (cached) return cached;
   if (typeof THREE === 'undefined') return null;
-  if (_thumbCache.has(compType)) return _thumbCache.get(compType);
 
   const compDef = COMPONENTS[compType] || PLACEABLES[compType];
   if (!compDef) return null;
@@ -5459,8 +5463,13 @@ export class ComponentBuilder {
 
   /** Keep only selected-beamline hardware and its serving plant fully opaque. */
   setFocus(focusedIds = null) {
-    this._nearRoleBatches.clear();
-    this._focusIds = focusedIds == null ? null : new Set(focusedIds);
+    const next = focusedIds == null ? null : new Set(focusedIds);
+    // Beam starts and utility updates can repeat the current selection.
+    if (!next && !this._focusIds) return;
+    if (next && next.size === this._focusIds?.size
+        && [...next].every(id => this._focusIds.has(id))) return;
+    this._nearRoleBatches.releaseSources();
+    this._focusIds = next;
     for (const obj of this._meshMap.values()) this._applyDimState(obj);
     this._nearRoleBatches.rebuild(this._meshMap.values());
     this._nearRoleBatches.setVisible(this._showDetail);
@@ -5480,7 +5489,7 @@ export class ComponentBuilder {
   build(componentData, parentGroup, { categoryGroups = null } = {}) {
     if (!componentData || !parentGroup) return;
 
-    this._nearRoleBatches.clear();
+    this._nearRoleBatches.releaseSources();
     this._lastBuild = { componentData, parentGroup, categoryGroups };
 
     const seen = new Set();

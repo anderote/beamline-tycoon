@@ -250,3 +250,27 @@ test('far HV cable tessellation preserves horizontal and vertical route orientat
   assert.ok(zSize.z > zSize.x * 5, 'the north/south far cable stays north/south');
   builder.dispose(parent);
 });
+
+test('editing one run retains distant fitting buffers and releases obsolete batches', () => {
+  const builder = new UtilityLineBuilderV2();
+  const parent = new THREE_NS.Group();
+  const runs = new Map([['a', line('a', 'vacuumPipe', 0)], ['b', line('b', 'vacuumPipe', 100)]]);
+  const rebuild = () => builder.build(runs, new Map(), parent);
+  const batches = () => parent.children.filter(m => m.userData.isUtilityNearDetailBatch);
+  rebuild();
+  const initial = batches();
+  assert.ok(initial.length > 0);
+  rebuild();
+  assert.deepEqual(batches().map(m => m.uuid), initial.map(m => m.uuid));
+  const removed = initial.filter(m => m.userData.lineIds.includes('a'));
+  const retained = initial.filter(m => m.userData.lineIds.includes('b'));
+  assert.ok(removed.length && retained.length);
+  const disposed = new Set();
+  for (const m of initial) m.geometry.addEventListener('dispose', () => disposed.add(m));
+  runs.delete('a');
+  rebuild();
+  assert.ok(removed.every(m => disposed.has(m) && !m.parent));
+  assert.ok(retained.every(m => !disposed.has(m) && batches().includes(m)));
+  builder.dispose(parent);
+  assert.ok(initial.every(m => disposed.has(m)));
+});

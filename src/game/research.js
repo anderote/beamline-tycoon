@@ -17,47 +17,37 @@ export function isResearchAvailable(id, state) {
   return state.completedResearch.includes(r.requires);
 }
 
-export function startResearch(id, state, log) {
-  // Research has one paid project slot. Never discard a project's cost/progress.
-  if (state.activeResearch) {
-    log('Finish the current research project first', 'bad');
-    return false;
-  }
-  if (!isResearchAvailable(id, state)) return false;
+// Shared by the live project card and the command. Reputation is a
+// threshold, while only data and funding are spent.
+export function researchStartIssue(id, state) {
+  if (state.activeResearch) return 'Finish the current research project first';
+  if (!isResearchAvailable(id, state)) return 'Project unavailable';
   const r = RESEARCH[id];
-  // Check lab gate
-  const speedMult = getResearchSpeedMultiplier(id, state);
-  if (speedMult === null) {
+  if (getResearchSpeedMultiplier(id, state) === null) {
     const labType = RESEARCH_LAB_MAP[r.category];
     const labName = ZONES[labType]?.name || labType;
-    const isFinal = _computeFinalNodes().has(id);
-    const minTier = isFinal ? 2 : 1;
-    log(`Requires ${labName} (Tier ${minTier}+) to begin`, 'bad');
+    return `Requires ${labName} (Tier ${_computeFinalNodes().has(id) ? 2 : 1}+) to begin`;
+  }
+  const missing = [];
+  for (const key of ['data', 'funding', 'reputation']) {
+    const cost = r.cost[key];
+    if (!cost) continue;
+    const gap = Math.ceil(cost - (state.resources[key] || 0));
+    if (gap > 0) missing.push(key === 'funding'
+      ? '$' + gap.toLocaleString('en-US') : gap + ' ' + key);
+  }
+  return missing.length ? 'Still needed · ' + missing.join(' + ') : '';
+}
+
+export function startResearch(id, state, log) {
+  const issue = researchStartIssue(id, state);
+  if (issue) {
+    log(issue, 'bad');
     return false;
   }
-  // Check all costs (data, funding, reputation)
-  const costs = {};
-  if (r.cost.data) costs.data = r.cost.data;
-  if (r.cost.funding) costs.funding = r.cost.funding;
-  if (r.cost.reputation) {
-    // Reputation is checked but not spent -- it's a threshold
-    if ((state.resources.reputation || 0) < r.cost.reputation) {
-      log(`Need ${r.cost.reputation} reputation`, 'bad');
-      return false;
-    }
-  }
-  // Check affordability
-  for (const [res, amt] of Object.entries(costs)) {
-    if ((state.resources[res] || 0) < amt) {
-      const missing = [];
-      if (costs.data && (state.resources.data || 0) < costs.data) missing.push(`${costs.data} data`);
-      if (costs.funding && (state.resources.funding || 0) < costs.funding) missing.push(`$${costs.funding}`);
-      log(`Need ${missing.join(' + ')}`, 'bad');
-      return false;
-    }
-  }
-  // Spend costs
-  for (const [res, amt] of Object.entries(costs)) state.resources[res] -= amt;
+  const r = RESEARCH[id];
+  if (r.cost.data) state.resources.data -= r.cost.data;
+  if (r.cost.funding) state.resources.funding -= r.cost.funding;
   state.activeResearch = id;
   state.researchProgress = 0;
   log(`Researching: ${r.name}`, 'info');

@@ -98,6 +98,13 @@ export function cancelExperiment(game) {
   game.state.activeExperiment = null;
 }
 
+export function experimentHold(exp, line) {
+  if (!line) return 'Select line';
+  if (!line.beamState.canRun) return line.beamState.holdReason || 'Waiting for beam';
+  if (line.status !== 'running') return 'Start the beam';
+  return exp.qualifies(line.beamState) ? '' : 'Below target';
+}
+
 export function tickExperiment(game) {
   const s = game.state;
   const run = s.activeExperiment;
@@ -108,8 +115,7 @@ export function tickExperiment(game) {
     s.activeExperiment = null;
     return null;
   }
-  run.elapsed = line.status === 'running' && line.beamState.canRun && exp.qualifies(line.beamState)
-    ? run.elapsed + 1 : 0;
+  run.elapsed = experimentHold(exp, line) ? 0 : run.elapsed + 1;
   if (run.elapsed < exp.seconds) return null;
   s.activeExperiment = null;
   s.completedObjectives.push(exp.id);

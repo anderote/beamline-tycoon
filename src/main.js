@@ -156,7 +156,9 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
   game._designer = designer;
   // Keep the title gate independent so closing either overlay cannot
   // release the world while the other still covers it.
-  renderer.isWorldCovered = () => designer.isOpen;
+  const researchOverlay = document.getElementById('research-overlay');
+  renderer.isWorldCovered = () => designer.isOpen
+    || (researchOverlay && !researchOverlay.classList.contains('hidden'));
   const beamlinesMenu = new BeamlinesMenu(game, {
     onOpenInfo: beamlineId => renderer.ui.openBeamlineWindow(beamlineId),
   });

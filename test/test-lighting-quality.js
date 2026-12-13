@@ -4,7 +4,7 @@ import {
   DYNAMIC_POINT_LIGHT_FLASH_RESERVE, LIGHTING_QUALITY_PRESETS,
   MAX_DYNAMIC_POINT_LIGHTS, MAX_FIXTURE_LIGHTS, MAX_FIXTURE_SHADOWS,
   MAX_SHADOW_TEXTURE_BUDGET_BYTES, estimateShadowTextureBytes, fixtureShadowTopologyLimit,
-  normalizeLightingQuality, resolveLightingQuality,
+  normalizeLightingQuality, resolveLightingQuality, sunShadowExtent,
 } from '../src/renderer3d/lighting-quality.js';
 import { ShadowScheduler } from '../src/renderer3d/shadow-scheduler.js';
 import { LIGHTING_DEFS, validateLightingDef } from '../src/data/placeables/lighting.js';
@@ -156,4 +156,12 @@ test('fixture dynamics are deterministic, bounded, and identity-phased', () => {
   assert.ok(emergencySamples.every(factor => factor >= 0.7 && factor <= 1.3),
     'status blink stays bounded and never turns the fixture fully off');
   assert.equal(fixtureDynamicFactor('steady', 'x', 99, 1), 1);
+});
+
+test('sun shadow coverage follows the ground footprint in bounded steps', () => {
+  const close = { right: 8, top: 5 };
+  assert.equal(sunShadowExtent(close, Math.PI / 4), 20);
+  assert.equal(sunShadowExtent({ right: 8.1, top: 5 }, Math.PI / 4), 20);
+  assert.equal(sunShadowExtent(close, 0), 60);
+  assert.equal(sunShadowExtent({ right: 70, top: 40 }, Math.PI / 4), 60);
 });

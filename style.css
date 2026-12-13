@@ -2989,7 +2989,11 @@ body.palette-expanded {
   border-color: rgba(60, 160, 80, 0.5);
 }
 
-.tt-btn-research:hover {
+.tt-btn-research:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.tt-btn-research:hover:not(:disabled) {
   background: rgba(50, 120, 70, 0.9);
 }
 

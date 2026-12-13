@@ -113,7 +113,7 @@ import { fixtureMountY, wallFixturePose } from './fixture-light-math.js';
 import {
   DYNAMIC_POINT_LIGHT_FLASH_RESERVE, MAX_DYNAMIC_POINT_LIGHTS,
   MAX_FIXTURE_LIGHTS, fixtureShadowTopologyLimit,
-  normalizeLightingQuality, resolveLightingQuality,
+  normalizeLightingQuality, resolveLightingQuality, sunShadowExtent,
 } from './lighting-quality.js';
 import { ShadowScheduler } from './shadow-scheduler.js';
 import { fixtureDynamicFactor } from './light-dynamics.js';
@@ -5226,7 +5226,7 @@ export class ThreeRenderer {
     await this.renderer?.backend?.device?.queue?.onSubmittedWorkDone?.();
     if (revision === this._lodPresentationRevision) {
       this._interactiveLodPreparedRevision = revision;
-      this._idlePipelineWarmup.schedule(this.renderer, this.scene, this.camera);
+      this._idlePipelineWarmup.schedule(this.renderer, this.scene, this.camera, this.componentGroup);
     }
     return true;
   }
@@ -5394,6 +5394,17 @@ export class ThreeRenderer {
     this._sunLight.target.updateMatrixWorld();
     this._sunLight.updateMatrixWorld();
     const shadowCam = this._sunLight.shadow.camera;
+    // Use the ground footprint of the settled view. Do not change the
+    // projection of a cached map while its refresh is deferred.
+    if (!deferShadows) {
+      const extent = sunShadowExtent(this.camera, this._effectivePitch());
+      if (extent !== shadowCam.right) {
+        shadowCam.left = shadowCam.bottom = -extent;
+        shadowCam.right = shadowCam.top = extent;
+        shadowCam.updateProjectionMatrix();
+        this._sunShadowScheduler?.markAllDirty();
+      }
+    }
     shadowCam.updateMatrixWorld();
     const texelsPerUnit = this._sunLight.shadow.mapSize.width / (shadowCam.right - shadowCam.left);
     const shadowMatrix = shadowCam.matrixWorldInverse;
@@ -6387,7 +6398,7 @@ export class ThreeRenderer {
       });
     }
     if (!sig) return;
-    const { group } = buildPortFittings(endpoints);
+    const { group } = buildPortFittings(endpoints, { batch: true });
     while (group.children.length > 0) this.portFittingGroup.add(group.children[0]);
   }
 
@@ -6756,6 +6767,9 @@ export class ThreeRenderer {
     this.lowerStoreyPresentation = null;
     if (this.utilityLineBuilderV2 && this.utilityLineGroup) {
       this.utilityLineBuilderV2.dispose(this.utilityLineGroup);
+    }
+    for (const child of this.portFittingGroup?.children || []) {
+      if (child.userData.ports) child.geometry.dispose();
     }
     this._placementFeedback?.dispose();
     this._placementFeedback = null;

@@ -355,3 +355,43 @@ test('control-room ports and flow arrows live on the visible rear panel', () => 
   assert.equal(arrowOf(fittings.get('compute:data_in')), undefined,
     'the compute data peer has no directional arrow');
 });
+
+test('world batches retain authored port and arrow poses and identities', () => {
+  const endpoints = Array.from({ length: 36 }, (_, i) => ({
+    id: 'port-' + i, type: HV_LOAD_TAP_IDS[0],
+    col: i % 6, row: Math.floor(i / 6), subCol: 0, subRow: 0, dir: i % 4,
+  }));
+  const { group: source, count } = buildPortFittings(endpoints);
+  const { group: packed, count: packedCount } = buildPortFittings(endpoints, { batch: true });
+  assert.equal(packedCount, count);
+  assert.ok(packed.children.length < count);
+  source.updateMatrixWorld(true);
+  const originals = [];
+  source.traverse(mesh => { if (mesh.isMesh) originals.push(mesh); });
+  const actual = new THREE_REAL.Vector3();
+  const expected = new THREE_REAL.Vector3();
+  for (const batch of packed.children) {
+    const positions = batch.geometry.getAttribute('position');
+    let offset = 0;
+    batch.userData.ports.forEach((port, i) => {
+      const index = originals.findIndex(mesh => {
+        const owner = mesh.userData.isUtilityFlowArrow ? mesh.parent : mesh;
+        return mesh.material === batch.material && mesh.userData.isUtilityFlowArrow === port.isUtilityFlowArrow
+          && owner.userData.placeableId === port.placeableId && owner.userData.portName === port.portName;
+      });
+      assert.ok(index >= 0);
+      const [original] = originals.splice(index, 1);
+      assert.equal(batch.userData.farTriangleRanges[i].instanceIndex, i);
+      assert.equal(port.flowDirection, original.userData.flowDirection);
+      const vertices = original.geometry.getAttribute('position');
+      for (let j = 0; j < vertices.count; j++) {
+        expected.fromBufferAttribute(vertices, j).applyMatrix4(original.matrixWorld);
+        actual.fromBufferAttribute(positions, offset++);
+        assert.ok(actual.distanceTo(expected) < 1e-5);
+      }
+    });
+    assert.equal(offset, positions.count);
+    batch.geometry.dispose();
+  }
+  assert.equal(originals.length, 0);
+});

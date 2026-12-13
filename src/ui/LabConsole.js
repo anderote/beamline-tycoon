@@ -1,4 +1,4 @@
-import { currentGrant, equipmentStage, suggestedPart, availableExperiments, startExperiment, cancelExperiment } from '../game/university.js';
+import { currentGrant, equipmentStage, suggestedPart, availableExperiments, startExperiment, cancelExperiment, experimentHold } from '../game/university.js';
 import { formatEnergy } from '../data/units.js';
 import { fmtMoney } from './format.js';
 
@@ -111,10 +111,11 @@ export class LabConsole {
     select.disabled = !!run;
     const exp = offers.find(e => e.id === select.value) || offers[0];
     const line = run ? this.game.registry.getBySourceId(run.sourceId) : entry;
+    const hold = experimentHold(exp, line);
     const progress = run ? run.elapsed + '/' + exp.seconds + 's' : exp.seconds + 's continuous';
     byId('lab-start').disabled = !run && !entry?.sourceId;
-    setText('lab-start', run ? 'Cancel run' : 'Start run');
-    setText('lab-requirement', grantReadout({ ...exp, name: (line?.name || 'Select line') + ' · ' + progress }));
+    setText('lab-start', run ? 'Cancel run' : hold && entry ? 'Queue run' : 'Start run');
+    setText('lab-requirement', grantReadout({ ...exp, name: [line?.name, progress, hold].filter(Boolean).join(' · ') }));
   }
 
   render() {
@@ -159,7 +160,7 @@ export class LabConsole {
     const status = !entry ? 'No line' : running && ready ? 'Running' : ready ? 'Ready' : 'Waiting';
     const energy = formatEnergy(beam?.beamEnergy);
     const values = view === 'analyze' && beam
-      ? [energy.val + ' ' + energy.unit, (beam.beamCurrent || 0).toPrecision(3) + ' mA', (beam.effectiveDataRate || 0).toFixed(3) + ' data/s',
+      ? [energy.val + ' ' + energy.unit, (beam.beamCurrent || 0).toPrecision(3) + ' mA', (beam.effectiveDataRate || 0).toFixed(3) + ' raw data/s',
         ((beam.totalLossFraction || 0) * 100).toFixed(1) + '% loss', fmtMoney(beam.serviceRevenue || 0) + '/s service'] : [];
     const signal = [status, ...values].join('   ');
     setText('lab-signal', signal);
@@ -173,7 +174,8 @@ export class LabConsole {
     const hint = !entry ? 'Build a beamline or load a design.' :
       arriving ? 'Your operator is heading to the console. Select Start beam when ready.' :
       (!ready && beam.holdReason) || (view === 'analyze'
-        ? 'Data path · ' + (s.dataSystemSnapshot?.bottleneck || 'Awaiting measurement') + '    /    Details opens the selected line'
+        ? 'Data path · ' + (s.dataSystemSnapshot?.bottleneck || 'Awaiting measurement')
+          + '    /    Lab processed ' + (s.dataSystemSnapshot?.processed || 0).toFixed(3) + ' data/s'
         : (grant || 'Use 1–6 for construction.') + invitation);
     setText('lab-goal', hint);
     if (byId('lab-goal').title !== hint) byId('lab-goal').title = hint;

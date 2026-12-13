@@ -2901,6 +2901,7 @@ export class UtilityLineBuilderV2 {
     // these compatible-material packages instead of thousands of draws.
     this._nearDetailBatches = [];
     this._nearDetailSources = [];
+    this._nearBuckets = new Map();
   }
 
   /**
@@ -3098,11 +3099,16 @@ export class UtilityLineBuilderV2 {
       (mesh.parent || parentGroup)?.remove(mesh);
       mesh.geometry?.dispose?.();
     }
+    this._nearBuckets.clear();
+    this._nearDetailBatches = [];
+    this._releaseNearSources();
+  }
+
+  _releaseNearSources() {
     for (const source of this._nearDetailSources) {
       delete source.userData.utilityNearMergedSource;
       source.visible = true;
     }
-    this._nearDetailBatches = [];
     this._nearDetailSources = [];
   }
 
@@ -3117,7 +3123,7 @@ export class UtilityLineBuilderV2 {
   }
 
   _rebuildNearDetailBatches(parentGroup) {
-    this._disposeNearDetailBatches(parentGroup);
+    this._releaseNearSources();
     // A few focused unit suites use a deliberately tiny THREE geometry stub.
     // They validate flow-distance baking, not renderer packaging; leave their
     // authored sources untouched when matrix/geometry merge support is absent.
@@ -3199,7 +3205,24 @@ export class UtilityLineBuilderV2 {
       bucket.push(entry);
       buckets.set(key, bucket);
     }
-    for (const entries of buckets.values()) {
+    // Solver updates can replace one network while every other fitting
+    // stays put. Keep unchanged cells on the GPU, including their pick
+    // ranges. A rebuilt line always has new source meshes, even if its id
+    // and the number of fittings stayed the same.
+    const previous = this._nearBuckets;
+    this._nearBuckets = new Map();
+    this._nearDetailBatches = [];
+    for (const [key, entries] of buckets) {
+      const old = previous.get(key);
+      if (old && old.mesh.parent === parentGroup && old.entries.length === entries.length
+          && entries.every(({ source, geometry, matrix }, i) =>
+            source === old.entries[i].source && geometry === old.entries[i].geometry
+            && matrix.equals(old.entries[i].matrix))) {
+        this._nearBuckets.set(key, old);
+        this._nearDetailBatches.push(old.mesh);
+        previous.delete(key);
+        continue;
+      }
       const batchEntries = entries.map(entry => ({
         ...entry, geometry: utilityFittingBatchGeometry(entry.source),
       }));
@@ -3234,6 +3257,11 @@ export class UtilityLineBuilderV2 {
       }
       parentGroup.add(mesh);
       this._nearDetailBatches.push(mesh);
+      this._nearBuckets.set(key, { mesh, entries });
+    }
+    for (const { mesh } of previous.values()) {
+      mesh.parent?.remove(mesh);
+      mesh.geometry.dispose();
     }
     this._syncNearDetailPresentation();
   }

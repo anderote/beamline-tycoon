@@ -2566,8 +2566,7 @@ export class InputHandler {
             this._updatePlaceablePreview();
             return;
           }
-          const overlay = document.getElementById('research-overlay');
-          if (overlay) overlay.classList.toggle('hidden');
+          document.getElementById('btn-research')?.click();
           break;
         }
         case 'i': case 'I': {

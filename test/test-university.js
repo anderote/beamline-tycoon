@@ -5,7 +5,8 @@ import { BeamlineRegistry } from '../src/beamline/BeamlineRegistry.js';
 import { launchScenario } from '../src/game/scenario-launch.js';
 import { resolveScenario } from '../src/data/scenarios.js';
 import { careerAction, startReadyBeams } from '../src/game/career.js';
-import { currentGrant, suggestedPart, awardUniversityGrant, startExperiment, tickExperiment, availableExperiments } from '../src/game/university.js';
+import { currentGrant, suggestedPart, awardUniversityGrant, startExperiment, tickExperiment, availableExperiments, experimentHold } from '../src/game/university.js';
+import { researchStartIssue } from '../src/game/research.js';
 import { COMPONENTS } from '../src/data/components.js';
 
 const create = seed => new Game(new BeamlineRegistry(), { seed });
@@ -24,6 +25,11 @@ for (const seed of [1, 7, 14, 17, 20260907]) {
   }
   assert.equal(careerAction(game)?.action, 'choose');
   assert(s.resources.data >= 25 && s.totalDataCollected < 5);
+  const funds = { ...s.resources };
+  assert.match(researchStartIssue('beamOptics', s), /[0-9]+ data/);
+  assert(!game.startResearch('beamOptics'));
+  assert.deepEqual(s.resources, funds);
+  assert.equal(researchStartIssue('rfFundamentals', s), '');
   for (const project of ['rfFundamentals', 'basicVacuum', 'beamDiagnostics']) {
     assert(game.startResearch(project), project);
     for (let i = 0; i < 180 && s.activeResearch; i++) game.tick();
@@ -59,7 +65,11 @@ assert(!startExperiment(game, 'campusEnergy', entry.sourceId));
 entry.status = 'running';
 Object.assign(entry.beamState, { canRun: true, beamCurrent: 2, effectiveDataRate: 0.1 });
 for (let i = 0; i < 29; i++) assert(!tickExperiment(game));
+const practical = availableExperiments(s).find(e => e.id === 'campusStability');
+assert.equal(experimentHold(practical, entry), '');
+assert.equal(experimentHold(practical, { ...entry, status: 'stopped' }), 'Start the beam');
 entry.beamState.effectiveDataRate = 0;
+assert.equal(experimentHold(practical, entry), 'Below target');
 assert(!tickExperiment(game));
 assert.equal(s.activeExperiment.elapsed, 0);
 entry.beamState.effectiveDataRate = .1;

@@ -161,3 +161,11 @@ export function resolveLightingQuality(value, capabilities = {}) {
       ? 0 : preset.fixtureShadowCount,
   });
 }
+
+// Bound a yaw-independent view of the ground, with margin for elevated
+// casters. Quantize to avoid resizing on every small zoom change.
+export function sunShadowExtent(camera, pitch) {
+  const depth = camera.top / Math.max(0.01, Math.sin(pitch));
+  const radius = Math.hypot(camera.right, depth);
+  return Math.min(60, Math.ceil((radius + 6) / 4) * 4);
+}

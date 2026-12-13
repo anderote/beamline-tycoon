@@ -36,6 +36,7 @@
 //
 // THREE is loaded as a CDN global — do NOT import it.
 
+import { createFarMergedMesh } from '../far-mesh-merge.js';
 import { COMPONENTS } from '../../data/components.js';
 import { portAnchor3D } from '../../utility/port-anchors.js';
 import { portAnchorOverride } from '../../data/utility-port-anchors.js';
@@ -625,9 +626,10 @@ export function buildPortFitting(
  * Every declared utility port on every endpoint, as fittings.
  *
  * @param {Array} endpoints listUtilityEndpoints(state)
+ * @param {{batch?: boolean}} options Group static fittings for world rendering.
  * @returns {{group: THREE.Group, count: number}}
  */
-export function buildPortFittings(endpoints) {
+export function buildPortFittings(endpoints, { batch = false } = {}) {
   const group = new THREE.Group();
   group.userData = { isUtilityPortFittings: true };
   let count = 0;
@@ -654,7 +656,39 @@ export function buildPortFittings(endpoints) {
     const equipmentArrow = buildEquipmentFlowArrow(ep, def, endpointPorts);
     if (equipmentArrow) group.add(equipmentArrow);
   }
+  // Leave small previews and individual inspections as ordinary objects.
+  if (batch && count >= 32) return { group: batchFittings(group), count };
   return { group, count };
+}
+
+// Fittings and their arrows have immutable shared shapes. Group them by
+// material and spatial cell so a close camera still culls distant hardware.
+function batchFittings(source) {
+  const group = new THREE.Group();
+  group.userData.isUtilityPortFittings = true;
+  const buckets = new Map();
+  source.updateMatrixWorld(true);
+  source.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const pos = mesh.matrixWorld.elements;
+    const key = [mesh.geometry.id, mesh.material.id, Math.floor(pos[12] / 32), Math.floor(pos[14] / 32)].join('|');
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(mesh);
+  });
+  for (const entries of buckets.values()) {
+    const first = entries[0];
+    // Ordinary merged meshes share the existing material pipeline. Each
+    // instanced buffer would need its own shader build at scenario load.
+    const { mesh: batch } = createFarMergedMesh(entries.map(mesh => ({
+      geometry: mesh.geometry, matrix: mesh.matrixWorld,
+    })), first.material);
+    batch.userData.ports = entries.map(mesh => {
+      const owner = mesh.userData.isUtilityFlowArrow ? mesh.parent : mesh;
+      return { ...mesh.userData, placeableId: owner.userData.placeableId, portName: owner.userData.portName };
+    });
+    group.add(batch);
+  }
+  return group;
 }
 
 /**
