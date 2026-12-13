@@ -2482,6 +2482,40 @@ function buildLineGroup(
     }
   }
 
+  if (!cryostatPresentation && style !== 'fiberBundle') linePaths.set(group, points);
+  publishLineEffects(group, line, points, flowState, reversed, cryoColdSpots);
+  return group;
+}
+
+// Solver-only transitions change the flow material, bloom and light path.
+// Keep the existing route and its authored fittings in place. Cryostats
+// and fiber bundles have specialized submeshes and use the full build.
+const linePaths = new WeakMap();
+function refreshLineFlow(group, line, errorStatus, flowState, reversed) {
+  const previous = group.userData.flowState;
+  group.userData.errorStatus = errorStatus;
+  if (previous === flowState) return;
+  const type = line.utilityType;
+  const jacketed = UTILITY_TYPES[type].geometryStyle === 'jacketedCylinder';
+  const oldBody = getLineMaterial(type, previous, line.waterCircuit);
+  const oldJacket = jacketed && getJacketMaterial(type, previous, line.waterCircuit);
+  group.traverse(mesh => {
+    if (mesh.material === oldBody) mesh.material = getLineMaterial(type, flowState, line.waterCircuit);
+    else if (oldJacket && mesh.material === oldJacket) {
+      mesh.material = getJacketMaterial(type, flowState, line.waterCircuit);
+    }
+    if (type === 'rfWaveguide' && mesh.userData.isUtilityLineSegment) {
+      if (flowState === 'off') mesh.layers.disable(BLOOM_LAYER);
+      else mesh.layers.enable(BLOOM_LAYER);
+    }
+  });
+  group.userData.flowState = flowState;
+  publishLineEffects(group, line, linePaths.get(group), flowState, reversed);
+}
+
+function publishLineEffects(group, line, points, flowState, reversed, cryoColdSpots) {
+  const flow = FLOW_PARAMS[line.utilityType];
+  const flowing = !!flow && flowState !== 'off';
   const visualEffects = [];
   // The animated material is the only visible flow treatment. Publish only an
   // invisible, bounded light-proxy path for utilities that illuminate nearby
@@ -2529,8 +2563,7 @@ function buildLineGroup(
   const waterDrips = waterDripEffect(line, ambientPath, flowState);
   if (waterDrips) visualEffects.push(waterDrips);
   if (visualEffects.length > 0) group.userData.visualEffects = visualEffects;
-
-  return group;
+  else delete group.userData.visualEffects;
 }
 
 // --- Preview (during drag) ---------------------------------------------
@@ -2946,8 +2979,8 @@ export class UtilityLineBuilderV2 {
       // Draw order (line.start -> line.end) isn't necessarily source -> sink
       // — computeLineOrientations resolves that from network topology.
       // Included in the hash: rewiring a network (a new source appearing, a
-      // tap moving) has to rebuild every line whose orientation flips, same
-      // as errorStatus already does for fault transitions.
+      // tap moving) has to rebuild every line whose orientation flips,
+      // while material-only transitions keep the original route.
       const reversed = orientationByLineId.get(line.id) || false;
       const tapAnchors = {
         start: busTapAnchor(line, 'start', lineById),
@@ -2963,10 +2996,18 @@ export class UtilityLineBuilderV2 {
         ...(joinedOpenEnds.junctions || []).map(junction =>
           `${junction.signature}:${junction.renderHardware ? 'owner' : 'peer'}`).sort(),
       ].join('|');
-      const hash = this._hashLine(line, placeablesById) + '|' + errorStatus + '|' + flowState + '|'
+      const hash = this._hashLine(line, placeablesById) + '|'
         + (reversed ? 'rev' : 'fwd') + '|' + tapAnchorHash + '|' + junctionHash;
       const prevHash = this._lineHashes.get(line.id);
-      if (prevHash === hash && this._lineGroups.has(line.id)) continue;
+      const old = this._lineGroups.get(line.id);
+      if (prevHash === hash && old) {
+        if (old.userData.errorStatus === errorStatus && old.userData.flowState === flowState) continue;
+        if (linePaths.has(old) && !this._relaxations.has(line.id) && !this._dragLineIds.has(line.id)) {
+          this._setGroupFocusDimmed(old, false);
+          refreshLineFlow(old, line, errorStatus, flowState, reversed);
+          continue;
+        }
+      }
       const isNewLine = prevHash === undefined;
       const isDraggedLine = !!this._draggedPlaceableId
         && (line.start?.placeableId === this._draggedPlaceableId
@@ -2974,7 +3015,6 @@ export class UtilityLineBuilderV2 {
       if (isDraggedLine) this._dragLineIds.add(line.id);
       this._relaxations.delete(line.id);
       // Rebuild: remove old, add new.
-      const old = this._lineGroups.get(line.id);
       let oldControlPoints = null;
       old?.traverse(object => {
         if (!oldControlPoints && object.userData?.isFlexibleUtilityCable) {
@@ -3212,13 +3252,25 @@ export class UtilityLineBuilderV2 {
     const previous = this._nearBuckets;
     this._nearBuckets = new Map();
     this._nearDetailBatches = [];
-    for (const [key, entries] of buckets) {
+    for (const entries of buckets.values()) {
+      // The first source uniquely identifies a candidate even when a
+      // whole network has just changed its material or bloom membership.
+      const first = entries[0];
+      const key = first.source;
       const old = previous.get(key);
       if (old && old.mesh.parent === parentGroup && old.entries.length === entries.length
+          && old.mesh.material.transparent === first.material.transparent
+          && old.mesh.material.opacity === first.material.opacity
+          && old.mesh.material.wireframe === first.material.wireframe
           && entries.every(({ source, geometry, matrix }, i) =>
             source === old.entries[i].source && geometry === old.entries[i].geometry
             && matrix.equals(old.entries[i].matrix))) {
-        this._nearBuckets.set(key, old);
+        old.mesh.material = first.material;
+        old.mesh.layers.mask = first.layersMask;
+        old.mesh.renderOrder = first.renderOrder;
+        old.mesh.castShadow = first.castShadow;
+        old.mesh.receiveShadow = first.receiveShadow;
+        this._nearBuckets.set(key, { mesh: old.mesh, entries });
         this._nearDetailBatches.push(old.mesh);
         previous.delete(key);
         continue;

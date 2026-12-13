@@ -274,3 +274,41 @@ test('editing one run retains distant fitting buffers and releases obsolete batc
   builder.dispose(parent);
   assert.ok(initial.every(m => disposed.has(m)));
 });
+
+test('losing and restoring service updates flow without replacing the route', () => {
+  const builder = new UtilityLineBuilderV2();
+  const parent = new THREE_NS.Group();
+  const type = 'rfWaveguide';
+  const route = line('guide', type, 1);
+  const lines = new Map([[route.id, route]]);
+  const network = { id: 'rf', utilityType: type, lineIds: [route.id] };
+  const data = new Map();
+  const state = {
+    utilityNetworks: new Map([[type, [network]]]),
+    utilityNetworkData: new Map([[type, data]]),
+  };
+  const update = powered => {
+    data.set(network.id, { totalCapacity: powered ? 300 : 0, errors: powered ? [] : [{ severity: 'hard' }] });
+    builder.build(lines, new Map(), parent, { state });
+    return parent.children.find(child => child.userData.lineId === route.id);
+  };
+  const group = update(true);
+  const segment = group.children.find(child => child.userData.isUtilityLineSegment);
+  const { material, geometry } = segment;
+  const lit = segment.layers.mask;
+  assert.equal(group.userData.visualEffects[0].kind, 'pathPulse');
+  builder.setFocus(['different-line']);
+  assert.equal(update(false), group);
+  builder.setFocus(null);
+  assert.equal(group.userData.flowState, 'off');
+  assert.equal(group.userData.errorStatus, 'hard');
+  assert.equal(group.userData.visualEffects, undefined);
+  assert.notEqual(segment.material, material);
+  assert.notEqual(segment.layers.mask, lit);
+  assert.equal(update(true), group);
+  assert.equal(segment.geometry, geometry);
+  assert.equal(segment.material, material);
+  assert.equal(segment.layers.mask, lit);
+  assert.equal(group.userData.visualEffects[0].state, 'ok');
+  builder.dispose(parent);
+});
