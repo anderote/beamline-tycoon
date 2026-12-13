@@ -146,6 +146,8 @@ class ModernGlowPipeline {
   }
 
   get enabled() { return this._enabled; }
+  get bloomEnabled() { return this._enabled && this._quality.screenEffects !== false; }
+  get usesPostProcessing() { return this.bloomEnabled || this._tiltShift.enabled; }
 
   setEnabled(value) {
     const next = !!value;
@@ -175,7 +177,7 @@ class ModernGlowPipeline {
 
   _updateOutputGraph() {
     if (!this._pipeline) return;
-    const sharpOutput = this._enabled
+    const sharpOutput = this.bloomEnabled
       ? (this._quality.softGlow ? this._outputWithSoftGlow : this._outputWithoutSoftGlow)
       : this._groundedSceneColor;
     let outputNode = sharpOutput;
@@ -233,7 +235,7 @@ class ModernGlowPipeline {
   setSize() {}
 
   render({ skipPostProcessing = false } = {}) {
-    if ((this._enabled || this._tiltShift.enabled) && !skipPostProcessing) {
+    if (this.usesPostProcessing && !skipPostProcessing) {
       if (this._selectiveBloomEnabled) {
         this._glowCamera.copy(this.camera);
         this._glowCamera.layers.set(BLOOM_LAYER);

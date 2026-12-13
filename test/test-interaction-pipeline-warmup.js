@@ -38,17 +38,14 @@ test('later world growth reuses the warmed render context', async () => {
   assert.deepEqual(calls, ['compile']);
 });
 
-test('boot builds the final world before one ordinary prepared title frame', () => {
+test('saved games warm only the final hydrated scene behind the title', () => {
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const restoredView = source.indexOf('if (restoredView)');
   const refresh = source.indexOf('renderer.refresh();', restoredView);
-  const preparedFrame = source.indexOf('renderer.renderPreparedWorldFrame()', refresh);
-  const restoredProbe = source.indexOf('if (restoredProbe)', preparedFrame);
-
-  assert.ok(restoredView >= 0 && restoredView < refresh,
-    'the final world refresh follows restored camera configuration');
-  assert.ok(refresh < preparedFrame && preparedFrame < restoredProbe,
-    'one normal frame follows the final build before deferred presentation work');
-  assert.doesNotMatch(source, /prewarmInteractionPipelines|createInteractionPipelineWarmup/,
-    'startup never bulk-compiles the direct camera-motion pipeline family');
+  const hydration = source.indexOf('renderer.hydrateDeferredAssets()');
+  const preparation = source.indexOf('renderer.prepareInteractiveLod()');
+  assert.ok(restoredView >= 0 && restoredView < refresh && refresh < hydration);
+  assert.ok(hydration < preparation);
+  assert.doesNotMatch(source, /renderer\.renderPreparedWorldFrame\(/,
+    'the untextured world must never trigger a synchronous draw during load');
 });

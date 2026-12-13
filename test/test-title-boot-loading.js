@@ -57,13 +57,13 @@ test('the opaque title gate suspends hidden 3D frame submission', () => {
   assert.match(main, /renderer\.setRenderingSuspended\(true\)/,
     'main suspends the world renderer before any startup world replacement');
   assert.match(renderer,
-    /if \(this\.renderingSuspended\) \{[\s\S]*this\._lastAnimTime = performance\.now\(\);[\s\S]*return;/,
+    /if \(this\.renderingSuspended \|\| this\.isWorldCovered\?\.\(\)\) \{[\s\S]*this\._lastAnimTime = performance\.now\(\);[\s\S]*return;/,
     'the animation loop yields before hidden world and GPU work');
   assert.match(main,
     /titleScreen\.dismiss = \(\.\.\.args\) => \{[\s\S]*deferredPresentationReady[\s\S]*renderer\.prepareInteractiveLod\(\)[\s\S]*renderer\.setRenderingSuspended\(false\);/,
-    'both LOD sides finish warming before the title releases the world');
-  assert.match(main, /renderer\.renderPreparedWorldFrame\(\)/,
-    'native WebGPU submits one prepared final-world frame behind the title');
+    'the playable view finishes warming before the title releases the world');
+  assert.match(main, /renderer\.isWorldCovered = \(\) => designer\.isOpen/,
+    'closing the title cannot resume the world under the full-screen Designer');
 });
 
 test('hosted Python physics does not start on the first playable frame', () => {

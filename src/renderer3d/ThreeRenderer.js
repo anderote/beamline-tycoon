@@ -291,7 +291,7 @@ export class ThreeRenderer {
     this._lodTransitionQueue = new LodTransitionQueue();
     this._lodTransitionGpuReady = true;
     this._idlePipelineWarmup = new IdlePipelineWarmup({
-      busy: () => this.renderingSuspended || this._worldPipelineCompilePending
+      busy: () => this.renderingSuspended || this.isWorldCovered?.() || this._worldPipelineCompilePending
         || this._worldExpansionContinuationPending
         || performance.now() < this._cameraMotionUntilMs,
     });
@@ -4920,12 +4920,9 @@ export class ThreeRenderer {
 
   _animate() {
     this._animFrameId = requestAnimationFrame(() => this._animate());
-    // The title screen is an opaque, separately rendered scene. Submitting
-    // the complete facility behind it wastes GPU memory and can overlap a
-    // large saved-world rebuild with post-processing and shadow allocation.
-    // Keep the rAF alive so resuming is immediate, but do no hidden frame
-    // work until main.js releases the title gate.
-    if (this.renderingSuspended) {
+    // The title and Designer own their own display. Keep the simulation
+    // running, but skip hidden world work and reset the animation clock.
+    if (this.renderingSuspended || this.isWorldCovered?.()) {
       this._lastAnimTime = performance.now();
       return;
     }
@@ -5115,17 +5112,9 @@ export class ThreeRenderer {
     // holding more frames than it should. Shadow refreshes scheduled this
     // frame stay marked and land on the next frame that does render.
     if (renderAllowed) {
-      // Keep the backend-specific camera path below synchronized with startup
-      // pipeline policy. Shadows and assignment work are already deferred by
-      // cameraMoving above regardless of which scene pipeline renders.
-      // Camera gestures use the direct scene path. The composed AO/bloom pass
-      // remains active at rest, but on a dense native-WebGPU scene it can take
-      // seconds to submit while the view changes. prepareInteractiveLod warms
-      // this direct path for both LOD bands before input is released, so the
-      // switch changes screen-space finishing, never object fidelity.
-      this._glowPipeline.render({
-        skipPostProcessing: cameraMoving,
-      });
+      // Camera motion always takes the direct path. Auto keeps that path
+      // at rest too, so settling a gesture never needs a second shader set.
+      this._glowPipeline.render({ skipPostProcessing: cameraMoving });
       this._framePacer?.frameSubmitted();
       this._trackLodTransitionSubmission(lodTransitionStep);
     }
@@ -5215,12 +5204,9 @@ export class ThreeRenderer {
   }
 
   /**
-   * Admit both sides of the ordinary object LOD boundary while rendering is
-   * still gated. CPU geometry preparation alone prevents synchronous batch
-   * construction, but a freshly reloaded WebGPU device must also upload those
-   * buffers and create their pipelines. Doing that here leaves Continue with
-   * a warm, bounded queue instead of making the first wheel gesture appear to
-   * freeze an otherwise responsive light field.
+   * Warm only the playable camera. Sweeping hidden zoom levels uploads
+   * geometry and compiles materials for views the player may never visit.
+   * The staged LOD queue admits those families as needed during play.
    */
   async prepareInteractiveLod() {
     do {
@@ -5228,32 +5214,16 @@ export class ThreeRenderer {
     } while (this._lodPreparationScheduler.pending);
     const revision = this._lodPresentationRevision;
     if (!this.needsInteractiveLodPreparation()) return true;
-    if (!this.usesNativeWebGPU() || !this._lodObjectsEnabled) {
+    if (!this.usesNativeWebGPU()) {
       this._interactiveLodPreparedRevision = revision;
       return false;
     }
 
-    const savedZoom = this.zoom;
-    try {
-      // These values sit safely outside both hysteresis bands. Near utilities
-      // are spatially packaged, so the close pass warms only the neighbourhood
-      // the player can actually see instead of bulk-uploading the facility.
-      for (const zoom of [1.7, 2.3, 3.2]) {
-        this.zoom = zoom;
-        this._updateCameraLookAt();
-        this._updateLOD();
-        await precompileWorldPipelines(this.renderer, this.scene, this.camera);
-        // The game submits through GlowPipeline rather than renderer.render()
-        // directly. Exercise that exact composed path as well, then apply
-        // queue back-pressure while the opaque title still covers the frame.
-        this.renderPreparedWorldFrame();
-        await this.renderer?.backend?.device?.queue?.onSubmittedWorkDone?.();
-      }
-    } finally {
-      this.zoom = savedZoom;
-      this._updateCameraLookAt();
-      this._updateLOD();
-    }
+    this._updateLOD();
+    await precompileWorldPipelines(this.renderer, this.scene, this.camera, { submit: false });
+    if (revision !== this._lodPresentationRevision) return false;
+    this.renderPreparedWorldFrame();
+    await this.renderer?.backend?.device?.queue?.onSubmittedWorkDone?.();
     if (revision === this._lodPresentationRevision) {
       this._interactiveLodPreparedRevision = revision;
       this._idlePipelineWarmup.schedule(this.renderer, this.scene, this.camera);

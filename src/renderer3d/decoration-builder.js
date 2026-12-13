@@ -901,37 +901,43 @@ function _shrub(footW, footL, totalH, seed = 0) {
   return group;
 }
 
-// Build a single flower: green stem + a colored bloom on top + one leaf.
-// Size scales with `h` (bloom height in world units).
-function _buildBloom(color, h) {
-  const group = new THREE.Group();
-  const stemH = h * 0.7;
-  const stemR = Math.max(0.015, h * 0.06);
-  const stemGeo = new THREE.CylinderGeometry(stemR, stemR, stemH, 5);
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x2d6b2d, roughness: 0.85 });
-  const stem = new THREE.Mesh(stemGeo, stemMat);
-  stem.position.y = stemH / 2;
-  group.add(stem);
-
-  const bloomR = Math.max(0.05, h * 0.28);
-  const bloomGeo = new THREE.SphereGeometry(bloomR, 7, 5);
-  const bloomMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
-  const bloom = new THREE.Mesh(bloomGeo, bloomMat);
-  bloom.position.y = stemH + bloomR * 0.85;
-  bloom.userData.lodGroup = 'blooms';
-  bloom.castShadow = true;
-  group.add(bloom);
-
-  const leafR = bloomR * 0.55;
-  const leafGeo = new THREE.SphereGeometry(leafR, 5, 4);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3e7a3e, roughness: 0.85 });
-  const leaf = new THREE.Mesh(leafGeo, leafMat);
-  leaf.userData.lodGroup = stem.userData.lodGroup = 'stems';
-  leaf.position.set(stemR * 2, stemH * 0.35, 0);
-  leaf.scale.set(1.6, 0.5, 1.2);
-  group.add(leaf);
-
-  return group;
+// Bake one ordinary mesh per material. Reuse the same material layouts as
+// the campus so zooming in doesn't compile a new instancing shader.
+function _addFlowers(group, flowers) {
+  const stem = new THREE.CylinderGeometry(1, 1, 1, 5);
+  const leaf = new THREE.SphereGeometry(1, 5, 4);
+  const bloom = new THREE.SphereGeometry(1, 7, 5);
+  const stems = [], leaves = [];
+  const blooms = new Map();
+  const pose = new THREE.Matrix4();
+  for (const { x, y, z, rotation, h, color } of flowers) {
+    const stemH = h * 0.7;
+    const stemR = Math.max(0.015, h * 0.06);
+    const bloomR = Math.max(0.05, h * 0.28);
+    const leafR = bloomR * 0.55;
+    pose.makeRotationY(rotation).setPosition(x, y, z);
+    stems.push({ geometry: stem, matrix: new THREE.Matrix4().makeScale(stemR, stemH, stemR)
+      .setPosition(0, stemH / 2, 0).premultiply(pose) });
+    leaves.push({ geometry: leaf, matrix: new THREE.Matrix4().makeScale(1.6 * leafR, 0.5 * leafR, 1.2 * leafR)
+      .setPosition(stemR * 2, stemH * 0.35, 0).premultiply(pose) });
+    if (!blooms.has(color)) blooms.set(color, []);
+    blooms.get(color).push({ geometry: bloom, matrix: new THREE.Matrix4().makeScale(bloomR, bloomR, bloomR)
+      .setPosition(0, stemH + bloomR * 0.85, 0).premultiply(pose) });
+  }
+  const add = (entries, options, lodGroup) => {
+    const { mesh } = createFarMergedMesh(entries, new THREE.MeshStandardMaterial(options));
+    mesh.userData.lodGroup = lodGroup;
+    group.add(mesh);
+    return mesh;
+  };
+  add(stems, { color: 0x2d6b2d, roughness: 0.85 }, 'stems');
+  add(leaves, { color: 0x3e7a3e, roughness: 0.85 }, 'stems');
+  for (const [color, entries] of blooms) {
+    const heads = add(entries, { color, roughness: 0.55 }, 'blooms');
+    heads.castShadow = true;
+    // Reuse the same poses with a lower-poly flower head in the overview.
+    heads.userData.bloomPoses = entries.map(({ matrix }) => matrix.toArray());
+  }
 }
 
 // Build four stone walls arranged around the bed perimeter + one soil slab
@@ -1015,6 +1021,7 @@ function _buildFlowerBed(footW, footL, totalH, {
   const originZ = -innerL * 0.45 + cellL * 0.5;
 
   const rand = _prng(seed);
+  const flowers = [];
   let colorIdx = 0;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -1026,13 +1033,11 @@ function _buildFlowerBed(footW, footL, totalH, {
         ? colors[Math.floor(rand() * colors.length)]
         : colors[(colorIdx++) % colors.length];
       const h = bloomHeight * (0.85 + rand() * 0.35) * bloomScale;
-      const bloom = _buildBloom(color, h);
-      bloom.position.set(x, soilTop, z);
-      bloom.rotation.y = rand() * Math.PI * 2;
-      group.add(bloom);
+      flowers.push({ x, y: soilTop, z, rotation: rand() * Math.PI * 2, h, color });
     }
   }
 
+  _addFlowers(group, flowers);
   return group;
 }
 
@@ -2167,11 +2172,21 @@ function _authoredFarDecorationGeometry(def, source) {
     // merged draw. Individual stems and leaves are subpixel at this scale.
     const group = child.userData.lodGroup;
     if (group === 'stems') return;
-    const geometry = group === 'blooms'
-      ? new THREE.OctahedronGeometry(child.geometry.parameters.radius * 1.35)
-      : child.geometry.clone();
-    geometry.applyMatrix4(inverseRoot.clone().multiply(child.matrixWorld));
+    const local = inverseRoot.clone().multiply(child.matrixWorld);
     const role = _decorationFarRole(child, material);
+    if (group === 'blooms') {
+      const matrix = new THREE.Matrix4();
+      for (const pose of child.userData.bloomPoses) {
+        matrix.fromArray(pose);
+        const color = material.color.clone();
+        parts.push({
+          geometry: new THREE.OctahedronGeometry(1.35).applyMatrix4(matrix.premultiply(local)),
+          role, color, name: role, groupKey: group,
+        });
+      }
+      return;
+    }
+    const geometry = child.geometry.clone().applyMatrix4(local);
     parts.push({
       geometry,
       material: group === 'foliage' || group === 'planter' ? null : child.material,

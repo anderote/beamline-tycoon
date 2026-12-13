@@ -182,3 +182,21 @@ test('flower borders keep different blooms in the same overview batch', () => {
   });
   assert.notDeepEqual(palettes[0], palettes[1]);
 });
+
+test('close flower beds keep the full colour pattern with one draw per flower colour', () => {
+  const builder = new DecorationBuilder();
+  const parent = new THREE.Group();
+  const bed = { ...item(DECORATIONS_RAW.largeFlowerBed, 0), variant: 0 };
+  builder.build([bed], parent);
+  builder.setDetailLevel(true);
+  const meshes = [];
+  builder.getGroup(bed.id).traverse(child => {
+    if (child.isMesh) meshes.push(child);
+  });
+  const heads = meshes.filter(mesh => mesh.userData.lodGroup === 'blooms');
+  const colors = new Set(heads.map(mesh => mesh.material.color.getHex()));
+  assert.ok(colors.size > 1);
+  assert.equal(heads.length, colors.size);
+  assert.equal(meshes.length, 7 + colors.size, 'planter, soil, stems, leaves and palette');
+  builder.dispose(parent);
+});

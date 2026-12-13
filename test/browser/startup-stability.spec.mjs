@@ -35,16 +35,18 @@ test('saved startup builds once and defers hidden GPU frames until Continue', as
   // reload onto the title path that previously rebuilt the complete world
   // from init(), the loaded event, and main.js finalization.
   await page.goto('/');
-  await page.mouse.click(720, 450);
   await waitForBoot(page, 300_000);
+  await page.mouse.click(720, 450);
   await expect(page.getByRole('button', { name: 'New Game', exact: true })).toBeVisible();
   await page.evaluate(() => window.game.save());
   await page.reload();
-  await page.mouse.click(720, 450);
   await waitForBoot(page, 300_000);
+  await page.mouse.click(720, 450);
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await page.waitForFunction(() => (
-    window._renderer.usesNativeWebGPU() || !window._renderer.renderingSuspended
+    window._renderer.usesNativeWebGPU()
+      ? !window._renderer.needsInteractiveLodPreparation()
+      : !window._renderer.renderingSuspended
   ));
 
   const covered = await page.evaluate(() => ({
@@ -63,8 +65,43 @@ test('saved startup builds once and defers hidden GPU frames until Continue', as
 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window._renderer.renderingSuspended)).toBe(false);
-  await expectRendererLive(page);
+  if (covered.nativeWebGPU) {
+    await expect.poll(() => page.evaluate(() => window._renderer.renderer.info.render.calls))
+      .toBeGreaterThan(covered.drawCalls);
+  } else {
+    await expectRendererLive(page);
+  }
 
   const transition = await page.evaluate(() => window.__startupProbe.suspensionChanges);
   expect(transition).toContain(false);
+});
+
+test('University stays live through close zoom and a visit to Designer', async ({ page }) => {
+  await blockRemoteDrive(page);
+  await page.goto('/');
+  await waitForBoot(page);
+  test.skip(!await page.evaluate(() => window._renderer.usesNativeWebGPU()),
+    'Exercise hardware WebGPU scene admission on the full campus');
+  await page.mouse.click(720, 450);
+  await page.getByRole('button', { name: 'New Game', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.scenario-card[data-id="university"]').click();
+  await page.locator('.welcome-go').click();
+  await page.locator('[data-speed="4"]').click();
+  await page.locator('#lab-toggle').click();
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const calls = () => page.evaluate(() => window._renderer.renderer.info.render.calls);
+  await page.mouse.move(720, 450);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+  await expect.poll(() => page.evaluate(() => window._renderer.zoom)).toBeGreaterThan(2.15);
+  await expect.poll(calls).toBeGreaterThan(await calls() + 30);
+  await page.locator('#lab-designer').click();
+  await expect(page.locator('#designer-overlay')).toBeVisible();
+  const covered = await calls();
+  const tick = () => page.evaluate(() => window.game.state.tick);
+  await expect.poll(tick).toBeGreaterThan(await tick() + 2);
+  expect(await calls(), 'no hidden lab draws during Designer').toBe(covered);
+  await page.locator('#dsgn-close').click();
+  await expect.poll(calls).toBeGreaterThan(covered + 10);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
 });

@@ -8,7 +8,10 @@ import config from '../vite.config.js';
 // DynamicLightsNode dispatches on constructor.name, including during refresh.
 assert.equal(config.build.rolldownOptions.output.keepNames, true);
 const caps = { backend: 'webgpu', deviceMemory: 8, hardwareConcurrency: 16, maxTextureSize: 8192 };
-assert.equal(resolveLightingQuality('auto', caps).fixtureShadowCount, 2);
+const automatic = resolveLightingQuality('auto', caps);
+assert.equal(automatic.fixtureShadowCount, 0);
+assert.equal(automatic.fixtureLightCount, resolveLightingQuality('ultra', caps).fixtureLightCount);
+assert.equal(automatic.sunShadowMapSize, resolveLightingQuality('ultra', caps).sunShadowMapSize);
 assert.equal(resolveLightingQuality('ultra', caps).fixtureShadowCount, 12);
 assert.equal(resolveLightingQuality('auto', { ...caps, hardwareConcurrency: 2 }).fixtureShadowCount, 0);
 

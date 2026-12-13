@@ -174,6 +174,9 @@ export class LightRig {
         FIXTURE_SPOT_ANGLE, FIXTURE_SPOT_PENUMBRA, FIXTURE_SPOT_DECAY,
       );
       light.castShadow = castsShadow;
+      // Match _parkSpot from the very first title frame. Keep one packed
+      // spot visible so activation never adds a new light type.
+      light.visible = castsShadow || i === this._shadowSpotCount;
       // Shadow-capable slots stay in the immutable light topology, but a
       // lower quality tier can make their shadow contribution exactly zero.
       // This preserves their analytic PBR light without sampling an

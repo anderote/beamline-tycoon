@@ -149,11 +149,15 @@ export function resolveLightingQuality(value, capabilities = {}) {
   const requested = normalizeLightingQuality(value);
   const resolvedName = requested === 'auto' ? autoLightingQuality(capabilities) : requested;
   const preset = LIGHTING_QUALITY_PRESETS[resolvedName];
-  // Each shadow caster adds a separate projected light and shadow filter
-  // to every lit shader. Keep the analytic lights, but batch all except
-  // the closest two on Auto. Explicit presets retain their full budgets.
-  const fixtureShadowCount = requested === 'auto' && capabilities.backend === 'webgpu'
-    ? Math.min(2, preset.fixtureShadowCount)
-    : preset.fixtureShadowCount;
-  return Object.freeze({ ...preset, fixtureShadowCount, requested });
+  // Auto keeps the same lit scene during and after camera movement.
+  // Use packed fixture lights without per-fixture shadow shaders on WebGPU.
+  // Sun shadows, emissive surfaces and the fixture light budget stay intact.
+  const automatic = requested === 'auto';
+  return Object.freeze({
+    ...preset,
+    requested,
+    screenEffects: !automatic,
+    fixtureShadowCount: automatic && capabilities.backend === 'webgpu'
+      ? 0 : preset.fixtureShadowCount,
+  });
 }

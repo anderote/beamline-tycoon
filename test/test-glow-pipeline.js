@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Scene } from 'three/webgpu';
 import { GlowPipeline } from '../src/renderer3d/glow-pipeline.js';
+import { resolveLightingQuality } from '../src/renderer3d/lighting-quality.js';
 
 function createPipeline(softGlow = true) {
   const renderer = { backend: { isWebGPUBackend: true } };
@@ -128,5 +129,22 @@ test('tilt shift can render independently of the glow preference', () => {
 
   pipeline.render({ skipPostProcessing: true });
   assert.equal(direct, 1, 'camera motion still bypasses tilt shift');
+  pipeline.dispose();
+});
+
+test('Auto uses the direct path at rest without overriding tilt shift or manual quality', () => {
+  const pipeline = createPipeline();
+  let direct = 0;
+  pipeline.renderer.render = () => { direct++; };
+  pipeline.setQuality(resolveLightingQuality('auto', { backend: 'webgpu' }));
+  pipeline.render({ skipPostProcessing: true });
+  pipeline.render();
+  assert.equal(direct, 2);
+  assert.equal(pipeline.enabled, true);
+  pipeline.setTiltShift({ enabled: true });
+  assert.equal(pipeline.usesPostProcessing, true, 'explicit tilt shift still gets its composed frame');
+  pipeline.setTiltShift({ enabled: false });
+  pipeline.setQuality(resolveLightingQuality('medium', { backend: 'webgpu' }));
+  assert.equal(pipeline.bloomEnabled, true, 'manual quality restores bloom');
   pipeline.dispose();
 });

@@ -154,6 +154,9 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
   renderer.effectsWorkshop = new EffectsWorkshop(renderer, input);
   const designer = new BeamlineDesigner(game, renderer);
   game._designer = designer;
+  // Keep the title gate independent so closing either overlay cannot
+  // release the world while the other still covers it.
+  renderer.isWorldCovered = () => designer.isOpen;
   const beamlinesMenu = new BeamlinesMenu(game, {
     onOpenInfo: beamlineId => renderer.ui.openBeamlineWindow(beamlineId),
   });
@@ -363,20 +366,11 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
 
   titleScreen?.setLoadingStatus('Finalizing...');
 
-  // game.load()/scenario launch can replace nearly the entire scene after the
-  // renderer's initial build. Rebuild that final world once, after restoring
-  // the saved camera so startup LOD is correct. Native WebGPU submits exactly
-  // one ordinary post-processed frame behind the opaque title after that peak
-  // allocation phase; it does not bulk-compile a second camera-motion pipeline
-  // family during startup.
+  // Build the saved camera's world, but wait for decoration hydration
+  // before submitting it. An earlier draw compiles the throwaway materials
+  // synchronously, delaying the menu and competing with the final scene.
   renderer.refresh();
-  // On a fresh title there is no Continue world. Compiling the discarded
-  // blank map also races New Game when it replaces the scene during a draw.
   const warmBootWorld = !titleScreen || hadSave;
-  if (warmBootWorld && renderer.usesNativeWebGPU()) {
-    renderer.finishLodPreparations();
-    renderer.renderPreparedWorldFrame();
-  }
 
   if (restoredProbe) {
     probeWindow.fromJSON(restoredProbe);
@@ -558,7 +552,7 @@ catch (error) { console.warn('[scenario] Legacy scenario migration deferred:', e
     // WebGL compiles pipelines synchronously during real draws. Once world
     // construction is complete, let the covered compatibility renderer
     // amortize that work before Continue; native WebGPU keeps the stricter
-    // gate after its one prepared frame until the player chooses Continue.
+    // gate until the final hydrated world is ready and Continue is chosen.
     if (!renderer.usesNativeWebGPU()) renderer.setRenderingSuspended(false);
   }
 
